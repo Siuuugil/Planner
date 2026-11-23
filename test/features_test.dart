@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game_planner/data/app_store.dart';
+import 'package:game_planner/data/home_widget_sync.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:game_planner/models/game.dart';
 import 'package:game_planner/models/maple_character.dart';
 import 'package:game_planner/models/repeat.dart';
@@ -67,5 +69,17 @@ void main() {
     expect(s.tasksThisMonth, 3);
     expect(s.doneByDay.last, 3);
     expect(s.doneByDay.length, 30);
+  });
+
+  test('홈 위젯 글: 날짜·개수 제목 + 일정·마감 할 일', () async {
+    await initializeDateFormatting('ko_KR');
+    SharedPreferences.setMockInitialValues({});
+    final store = AppStore(await SharedPreferences.getInstance());
+    final now = DateTime(2026, 11, 23, 9);
+    store.schedules.add(Schedule(id: 's', title: '회의', start: DateTime(2026, 11, 23, 15)));
+    store.tasks.add(Task(id: 't', title: '보고서', category: TaskCategory.work, due: DateTime(2026, 11, 23)));
+    final (title, body) = widgetSummary(store, now);
+    expect(title, '11/23 (월) · 일정 1 · 할 일 1');
+    expect(body, '15:00  회의\n📜 보고서');
   });
 }

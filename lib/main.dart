@@ -13,6 +13,7 @@ import 'ai/voice.dart';
 import 'config.dart';
 import 'data/app_store.dart';
 import 'data/capture.dart';
+import 'data/home_widget_sync.dart';
 import 'desktop/desktop_shell.dart';
 import 'data/store_scope.dart';
 import 'data/sync_service.dart';
@@ -35,6 +36,8 @@ Future<void> main(List<String> args) async {
   final notify = await NotifyService.start(store);
   // Android: 다른 앱에서 공유한 글·링크 → 📥 수집함
   ShareIntake.start(store);
+  // Android 홈 화면 위젯에 오늘 요약
+  HomeWidgetSync.start(store);
   final supabase = Supabase.instance.client;
   final maple = await MapleService.open(
     store,

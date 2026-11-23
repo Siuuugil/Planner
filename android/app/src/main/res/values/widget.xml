@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">오늘 일정·마감 할 일·남은 숙제</string>
+    <color name="widget_bg">#F2FFFFFF</color>
+    <color name="widget_text">#1F2937</color>
+    <color name="widget_subtext">#4B5563</color>
+</resources>

@@ -31,7 +31,7 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
 
 - 모르는 필드는 모델이 `extra`로 보관했다가 그대로 다시 저장한다 (다른 앱·새 버전이 넣은 필드가 앱 저장으로 지워지지 않음). **다른 앱도 모르는 필드를 지우지 말 것.**
 - `repeat`: `{freq: 'daily'|'weekdays'|'weekly'|'monthly', interval?: n, until?: 'YYYY-MM-DD'}` (`lib/models/repeat.dart`).
-  - 일정: 한 행이 반복 전체. `start`는 첫 회차, 날짜마다 펼쳐서 보여 준다. 회차별 완료 `doneDates`, 이날만 빼기 `skipDates` (`['YYYY-MM-DD']`). **반복을 모르는 앱은 첫 날짜에만 보인다** (PC 마을 `agenda`가 펼치려면 `occursOn` 규칙을 따라야 함).
+  - 일정: 한 행이 반복 전체. `start`는 첫 회차, 날짜마다 펼쳐서 보여 준다. 회차별 완료 `doneDates`, 이날만 빼기 `skipDates` (`['YYYY-MM-DD']`). **반복을 모르는 앱은 첫 날짜에만 보인다** (PC 마을 `agenda`는 2026-11-23부터 같은 `occursOn` 규칙으로 펼친다, llm-wiki `lib/planner.ts`).
   - 할 일: 끝내면 `due`가 다음 회차로 바뀌고 `done`은 false 그대로.
 - `steps` (할 일): `[{title, done}]` 하위 단계.
 - 할 일 `doneLog` (`extra`, `['YYYY-MM-DD']` 최근 60개): 끝낸 날짜 기록 (반복 할 일은 회차마다), 통계 화면용.

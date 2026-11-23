@@ -41,6 +41,9 @@ class Schedule {
 
   static const _known = {'id', 'title', 'start', 'allDay', 'memo', 'done', 'gameId', 'repeat', 'doneDates', 'skipDates'};
 
+  /// 이 일정만 따로 정한 알림 (몇 분 전, `extra['remind']`). 없으면 설정의 기본값
+  int? get remindMinutes => (root.extra['remind'] as num?)?.toInt();
+
   /// 펼친 회차라면 원래 일정 (저장하지 않음)
   Schedule? series;
 

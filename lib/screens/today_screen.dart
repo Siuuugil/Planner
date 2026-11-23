@@ -15,6 +15,7 @@ import '../widgets/task_widgets.dart';
 import 'account_screen.dart';
 import 'ai_screen.dart';
 import 'capture_screen.dart';
+import 'voice_add.dart';
 import 'settings_screen.dart';
 
 /// 홈: 오늘 할 일(일정·마감 할 일·숙제)을 한 목록으로 + 결정석·캐릭터 위젯
@@ -124,6 +125,11 @@ class TodayScreen extends StatelessWidget {
                             ),
                           ],
                         ),
+                      ),
+                      IconButton(
+                        tooltip: '🎤 말로 추가 (예: 내일 3시 회의)',
+                        icon: const Icon(Icons.mic_none_rounded),
+                        onPressed: () => showVoiceAdd(context),
                       ),
                       IconButton(
                         tooltip: '📥 수집함',
@@ -266,6 +272,15 @@ class TodayScreen extends StatelessWidget {
               onTap: () {
                 Navigator.pop(sheet);
                 showTaskEditor(context, TaskCategory.work);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.mic_none_rounded),
+              title: const Text('🎤 말로 추가'),
+              subtitle: const Text('"내일 3시 회의" → 바로 일정으로 (확인 없이)'),
+              onTap: () {
+                Navigator.pop(sheet);
+                showVoiceAdd(context);
               },
             ),
             ListTile(

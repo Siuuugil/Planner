@@ -111,8 +111,10 @@ class MapleCharacter {
     this.updatedAt,
     List<MapleSnapshot>? history,
     List<MapleSymbol>? symbols,
+    List<GearItem>? gear,
   })  : history = history ?? [],
-        symbols = symbols ?? [];
+        symbols = symbols ?? [],
+        gear = gear ?? [];
 
   final String id;
   String name;
@@ -131,6 +133,9 @@ class MapleCharacter {
 
   /// 장착한 심볼 (갱신할 때 같이 불러옴)
   final List<MapleSymbol> symbols;
+
+  /// 장착 장비 요약 (장비창을 불러올 때 저장 → 다른 기기의 AI 코치도 씀)
+  final List<GearItem> gear;
 
   double get levelProgress => level + expRate / 100;
 
@@ -155,6 +160,7 @@ class MapleCharacter {
         'updatedAt': updatedAt?.toIso8601String(),
         'history': history.map((h) => h.toJson()).toList(),
         if (symbols.isNotEmpty) 'symbols': symbols.map((s) => s.toJson()).toList(),
+        if (gear.isNotEmpty) 'gear': gear.map((g) => g.toJson()).toList(),
       };
 
   factory MapleCharacter.fromJson(Map<String, dynamic> j) => MapleCharacter(
@@ -173,5 +179,70 @@ class MapleCharacter {
             .map((e) => MapleSnapshot.fromJson(e as Map<String, dynamic>))
             .toList(),
         symbols: [for (final s in (j['symbols'] as List? ?? [])) if (s is Map) MapleSymbol.fromJson(s.cast<String, dynamic>())],
+        gear: [for (final g in (j['gear'] as List? ?? [])) if (g is Map) GearItem.fromJson(g.cast<String, dynamic>())],
       );
+}
+
+/// 장비 한 칸 요약 (스타포스·잠재 등급만)
+class GearItem {
+  const GearItem({required this.slot, required this.name, this.star = 0, this.grade, this.addGrade});
+
+  final String slot;
+  final String name;
+  final int star;
+  final String? grade;
+  final String? addGrade;
+
+  factory GearItem.fromNexon(Map<String, dynamic> i) => GearItem(
+        slot: '${i['item_equipment_slot'] ?? ''}',
+        name: '${i['item_name'] ?? ''}',
+        star: int.tryParse('${i['starforce'] ?? 0}') ?? 0,
+        grade: (i['potential_option_grade'] as String?)?.trim().isEmpty == true ? null : i['potential_option_grade'] as String?,
+        addGrade: (i['additional_potential_option_grade'] as String?)?.trim().isEmpty == true
+            ? null
+            : i['additional_potential_option_grade'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'slot': slot,
+        'name': name,
+        if (star > 0) 'star': star,
+        'grade': ?grade,
+        'addGrade': ?addGrade,
+      };
+
+  factory GearItem.fromJson(Map<String, dynamic> j) => GearItem(
+        slot: '${j['slot'] ?? ''}',
+        name: '${j['name'] ?? ''}',
+        star: (j['star'] as num? ?? 0).toInt(),
+        grade: j['grade'] as String?,
+        addGrade: j['addGrade'] as String?,
+      );
+}
+
+const _gradeRank = {'레어': 1, '에픽': 2, '유니크': 3, '레전드리': 4};
+
+/// 스펙업 체크: 장비에서 올릴 만한 것을 싼 것부터 (스타포스 → 잠재 → 에디셔널). 대략적인 기준.
+/// - 스타포스: 22성 미만 (스타포스가 안 되는 칸은 뺌)
+/// - 잠재: 무기·보조무기·엠블렘은 레전드리, 나머지는 유니크 미만
+/// - 에디셔널: 무기류는 유니크 미만, 나머지는 에픽 미만
+List<String> specUpAdvice(List<GearItem> gear) {
+  const noStar = {'엠블렘', '뱃지', '훈장', '포켓 아이템', '보조무기', '기계 심장', '안드로이드'};
+  const weaponLike = {'무기', '보조무기', '엠블렘'};
+  const noPot = {'훈장', '포켓 아이템', '뱃지', '기계 심장'};
+  final star = <GearItem>[], pot = <GearItem>[], add = <GearItem>[];
+  for (final g in gear) {
+    final w = weaponLike.contains(g.slot);
+    if (!noStar.contains(g.slot) && g.star < 22) star.add(g);
+    if (!noPot.contains(g.slot) && (_gradeRank[g.grade] ?? 0) < (w ? 4 : 3)) pot.add(g);
+    if (!noPot.contains(g.slot) && (_gradeRank[g.addGrade] ?? 0) < (w ? 3 : 2)) add.add(g);
+  }
+  star.sort((a, b) => a.star.compareTo(b.star));
+  String names(List<GearItem> l, String Function(GearItem) f) =>
+      l.take(5).map(f).join(', ') + (l.length > 5 ? ' 외 ${l.length - 5}개' : '');
+  return [
+    if (star.isNotEmpty) '⭐ 22성 미만 ${star.length}칸: ${names(star, (g) => '${g.slot} ${g.star}성')}',
+    if (pot.isNotEmpty) '🔮 잠재 올릴 만한 칸 ${pot.length}개: ${names(pot, (g) => '${g.slot}(${g.grade ?? '없음'})')}',
+    if (add.isNotEmpty) '➕ 에디셔널 ${add.length}칸: ${names(add, (g) => '${g.slot}(${g.addGrade ?? '없음'})')}',
+  ];
 }

@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 import '../data/app_store.dart';
 import '../data/store_scope.dart';
 import '../models/game.dart';
+import '../models/repeat.dart';
+import '../models/schedule.dart';
 import '../ui/kit.dart';
 import '../screens/crystal_screen.dart';
 import 'maple_widgets.dart';
@@ -46,6 +48,7 @@ class ChoreTile extends StatelessWidget {
           style: done ? TextStyle(decoration: TextDecoration.lineThrough, color: Ui.subtext) : null,
         ),
         subtitle: Text([
+          ?partyLabel(store, chore),
           if (game.isEos(chore.charName))
             '결정석 ${koreanNumber(game.bossIncomeRaw(chore))} → 본캐 ${koreanNumber(game.bossIncome(chore))}'
           else
@@ -53,7 +56,17 @@ class ChoreTile extends StatelessWidget {
           if (chore.partySize > 1) '${chore.partySize}인 파티',
           if (game.isMonthly(chore)) '월간',
         ].join(' · ')),
-        trailing: QuestMark(done: done, onTap: () => store.toggleChore(game, chore)),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: '파티 시간 (매주 반복 일정 + 알림)',
+              icon: Icon(Icons.schedule, size: 20, color: partyOf(store, chore) == null ? Ui.subtext : Ui.purple),
+              onPressed: () => showPartyTimeDialog(context, game, chore),
+            ),
+            QuestMark(done: done, onTap: () => store.toggleChore(game, chore)),
+          ],
+        ),
         onTap: () => store.toggleChore(game, chore),
         onLongPress: () => showBossChoreEditor(context, game, existing: chore),
       );
@@ -385,17 +398,36 @@ class _GoalEditorState extends State<_GoalEditor> {
   late final _unit = TextEditingController(text: widget.existing?.unit);
   late DateTime? _deadline = widget.existing?.deadline;
 
+  /// 메소 목표(결정석 자동)는 가격만 억 단위로 고친다
+  bool get _crystal => widget.existing?.autoMetric == 'crystal';
+  late final _eok = TextEditingController(
+      text: widget.existing == null ? '' : _num(widget.existing!.target / 100000000));
+
   static String _fmt(double? v) => v == null ? '' : _num(v);
 
   @override
   void dispose() {
-    for (final c in [_title, _start, _current, _target, _unit]) {
+    for (final c in [_title, _start, _current, _target, _unit, _eok]) {
       c.dispose();
     }
     super.dispose();
   }
 
   void _save() {
+    if (_crystal) {
+      final title = _title.text.trim();
+      final eok = double.tryParse(_eok.text.replaceAll(',', '').trim());
+      if (title.isEmpty || eok == null || eok <= 0) return;
+      widget.existing!
+        ..title = title
+        ..target = eok * 100000000
+        ..deadline = _deadline;
+      widget.game.itemPrices[title] = (eok * 100000000).round();
+      widget.game.recomputeCrystals(DateTime.now());
+      StoreScope.read(context).commit();
+      Navigator.pop(context);
+      return;
+    }
     final title = _title.text.trim();
     final target = double.tryParse(_target.text.trim());
     if (title.isEmpty || target == null) return;
@@ -448,19 +480,27 @@ class _GoalEditorState extends State<_GoalEditor> {
                 autofocus: widget.existing == null,
                 decoration: const InputDecoration(labelText: '목표 (예: 아이템 레벨, 캐릭터 레벨)'),
               ),
-              Row(
-                children: [
-                  _numField(_start, '시작값'),
-                  const SizedBox(width: 8),
-                  _numField(_current, '현재값'),
-                  const SizedBox(width: 8),
-                  _numField(_target, '목표값'),
-                ],
-              ),
-              TextField(
-                controller: _unit,
-                decoration: const InputDecoration(labelText: '단위 (선택, 예: Lv, %)'),
-              ),
+              if (_crystal)
+                TextField(
+                  controller: _eok,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: '가격 (억 메소)', suffixText: '억', helperText: '시세가 바뀌면 여기서 고쳐요 (다음에 같은 이름으로 만들 때 이 가격이 채워져요)'),
+                )
+              else ...[
+                Row(
+                  children: [
+                    _numField(_start, '시작값'),
+                    const SizedBox(width: 8),
+                    _numField(_current, '현재값'),
+                    const SizedBox(width: 8),
+                    _numField(_target, '목표값'),
+                  ],
+                ),
+                TextField(
+                  controller: _unit,
+                  decoration: const InputDecoration(labelText: '단위 (선택, 예: Lv, %)'),
+                ),
+              ],
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -518,5 +558,93 @@ class _GoalEditorState extends State<_GoalEditor> {
         FilledButton(onPressed: _save, child: const Text('저장')),
       ],
     );
+  }
+}
+
+// ---------------------------------------------------------------- 보스 파티 시간
+
+/// 보스 숙제의 파티 일정 (id `party-<숙제 id>`, 매주 반복 게임 일정)
+Schedule? partyOf(AppStore store, Chore c) => store.schedules.where((s) => s.id == 'party-${c.id}').firstOrNull;
+
+/// "수 21:00 파티" (없으면 null)
+String? partyLabel(AppStore store, Chore c) {
+  final p = partyOf(store, c);
+  if (p == null) return null;
+  return '${weekdayNames[p.start.weekday - 1]} ${DateFormat('HH:mm').format(p.start)} 파티';
+}
+
+/// 파티 요일·시간을 정하면 매주 반복 일정으로 넣고, 정한 분 전에 알림 (기본 30분)
+Future<void> showPartyTimeDialog(BuildContext context, Game game, Chore chore) async {
+  final store = StoreScope.read(context);
+  final old = partyOf(store, chore);
+  var weekday = old?.start.weekday ?? DateTime.now().weekday;
+  var time = old == null ? const TimeOfDay(hour: 21, minute: 0) : TimeOfDay.fromDateTime(old.start);
+  var remind = old?.remindMinutes ?? 30;
+  final action = await showDialog<String>(
+    context: context,
+    builder: (d) => StatefulBuilder(
+      builder: (d, setD) => AlertDialog(
+        title: Text('🕒 ${chore.title} 파티 시간'),
+        content: SizedBox(
+          width: 360,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (var w = 1; w <= 7; w++)
+                    ChoiceChip(
+                      label: Text(weekdayNames[w - 1]),
+                      selected: weekday == w,
+                      onSelected: (_) => setD(() => weekday = w),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.access_time),
+                label: Text('매주 ${weekdayNames[weekday - 1]}요일 ${time.format(d)}'),
+                onPressed: () async {
+                  final t = await showTimePicker(context: d, initialTime: time);
+                  if (t != null) setD(() => time = t);
+                },
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<int>(
+                initialValue: remind,
+                decoration: const InputDecoration(labelText: '알림'),
+                items: [
+                  for (final m in const [10, 30, 60]) DropdownMenuItem(value: m, child: Text('$m분 전')),
+                ],
+                onChanged: (v) => setD(() => remind = v ?? 30),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          if (old != null) TextButton(onPressed: () => Navigator.pop(d, 'delete'), child: const Text('파티 없애기')),
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('취소')),
+          FilledButton(onPressed: () => Navigator.pop(d, 'save'), child: const Text('저장')),
+        ],
+      ),
+    ),
+  );
+  if (action == 'delete' && old != null) {
+    store.deleteSchedule(old);
+  } else if (action == 'save') {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final first = today.add(Duration(days: (weekday - today.weekday + 7) % 7));
+    store.upsertSchedule(Schedule(
+      id: 'party-${chore.id}',
+      title: '🛡️ ${chore.title} 파티',
+      start: DateTime(first.year, first.month, first.day, time.hour, time.minute),
+      gameId: game.id,
+      repeat: const Repeat(RepeatFreq.weekly),
+      memo: chore.charName == null ? '' : '캐릭터: ${chore.charName}',
+      extra: {...?old?.extra, 'remind': remind},
+    ));
   }
 }

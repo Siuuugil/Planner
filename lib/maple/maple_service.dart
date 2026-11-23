@@ -338,6 +338,15 @@ class MapleService extends ChangeNotifier {
     if (!force && equipmentCache[c.id] != null) return equipmentCache[c.id]!;
     final e = await _api().itemEquipment(c.ocid);
     equipmentCache[c.id] = e;
+    // 장비 요약을 캐릭터에 저장 (스펙업 체크·AI 코치용, 동기화됨)
+    final items = (e['item_equipment'] as List? ?? []).whereType<Map>();
+    final saved = store.characterById(c.id);
+    if (saved != null && items.isNotEmpty) {
+      saved.gear
+        ..clear()
+        ..addAll(items.map((i) => GearItem.fromNexon(i.cast<String, dynamic>())));
+      store.commit();
+    }
     notifyListeners();
     return e;
   }

@@ -386,7 +386,9 @@ class Game {
     this.eosRate = defaultEosRate,
     Map<String, int>? crystalWeeks,
     List<CrystalSpend>? crystalSpent,
+    Map<String, int>? itemPrices,
   })  : crystalSpent = crystalSpent ?? [],
+        itemPrices = itemPrices ?? {},
         goals = goals ?? [],
         chores = chores ?? [],
         bosses = bosses ?? [],
@@ -418,6 +420,9 @@ class Game {
 
   /// 예전 버전이 저장한 주간 결정석 수익 (주 시작일 → 메소). 이제는 읽기만 한다.
   final Map<String, int> crystalWeeks;
+
+  /// 메소 목표로 만든 아이템의 마지막 가격 (이름 → 메소). 다음에 같은 걸 고르면 채워 준다
+  final Map<String, int> itemPrices;
 
   /// 메소 목표를 달성해서 산 기록 (모은 돈에서 뺀다)
   final List<CrystalSpend> crystalSpent;
@@ -689,6 +694,7 @@ class Game {
         'chores': chores.map((c) => c.toJson()).toList(),
         if (bosses.isNotEmpty) 'bosses': bosses.map((b) => b.toJson()).toList(),
         if (crystalWeeks.isNotEmpty) 'crystalWeeks': crystalWeeks,
+        if (itemPrices.isNotEmpty) 'itemPrices': itemPrices,
         if (crystalSpent.isNotEmpty) 'crystalSpent': crystalSpent.map((e) => e.toJson()).toList(),
         if (charWorlds.isNotEmpty) 'charWorlds': charWorlds,
         if (eosRate != defaultEosRate) 'eosRate': eosRate,
@@ -714,6 +720,7 @@ class Game {
         eosRate: (j['eosRate'] as num?)?.toDouble() ?? defaultEosRate,
         crystalWeeks: (j['crystalWeeks'] as Map? ?? {})
             .map((k, v) => MapEntry(k as String, (v as num).toInt())),
+        itemPrices: (j['itemPrices'] as Map? ?? {}).map((k, v) => MapEntry('$k', (v as num).toInt())),
         crystalSpent: [
           for (final e in (j['crystalSpent'] as List? ?? []))
             if (e is Map) CrystalSpend.fromJson(e.cast<String, dynamic>()),

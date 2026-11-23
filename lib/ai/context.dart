@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 
 import '../data/app_store.dart';
 import '../models/game.dart';
+import '../models/maple_character.dart' show specUpAdvice;
 import '../models/task.dart';
 import '../widgets/maple_widgets.dart' show koreanNumber;
 
@@ -98,6 +99,11 @@ String mapleContext(AppStore store, DateTime now) {
             final days = left == null ? null : (left / (s.isArcane ? 20 : 10)).ceil();
             return '${s.region} Lv.${s.level}/${s.maxLevel}${days == null ? '' : ' (만렙까지 약 $days일)'}';
           }).join(', ')} (하루 아케인 20·어센틱 10개 기준)');
+    }
+    if (c.gear.isNotEmpty) {
+      b.writeln('  장비: ${c.gear.map((g) => '${g.slot} ${g.name}${g.star > 0 ? ' ${g.star}성' : ''}${g.grade == null ? '' : ' 잠재 ${g.grade}'}${g.addGrade == null ? '' : ' 에디 ${g.addGrade}'}').join(' / ')}');
+      final advice = specUpAdvice(c.gear);
+      if (advice.isNotEmpty) b.writeln('  앱 스펙업 체크: ${advice.join(' · ')}');
     }
   }
 

@@ -8,6 +8,7 @@ import '../data/app_store.dart';
 import '../models/ai_note.dart';
 import 'ai_service.dart';
 import 'claude_cli.dart';
+import '../notify/reminders.dart' show weeklySettlement;
 
 /// AI 자동 실행 (PC 앱, 트레이에 켜져 있을 때):
 /// - 아침 브리핑: 정한 시각이 지나면 오늘 계획을 만들고 요약을 PC 마을 알림 허브(`event`)로 → 휴대폰 푸시·디스코드 DM
@@ -51,6 +52,10 @@ class Autopilot extends ChangeNotifier {
   bool get sendEvent => _prefs.getBool('auto_send_event') ?? true;
   set sendEvent(bool v) => _set('auto_send_event', v);
 
+  /// 주간 정산(초기화 전날 저녁 안 잡은 보스)을 PC 마을로 휴대폰·디스코드에도
+  bool get settleEvent => _prefs.getBool('auto_settle_event') ?? true;
+  set settleEvent(bool v) => _set('auto_settle_event', v);
+
   void _set(String k, bool v) {
     _prefs.setBool(k, v);
     notifyListeners();
@@ -83,7 +88,9 @@ class Autopilot extends ChangeNotifier {
 
   Future<void> tick() async {
     final now = _clock();
-    if (_busy || !due(now) || ai.running != null) return;
+    if (_busy) return;
+    await settle(now);
+    if (!due(now) || ai.running != null) return;
     _busy = true;
     try {
       // 오늘 표시를 잡고, 동기화 한 바퀴 뒤에도 내 것인지 확인 (다른 PC가 잡았으면 물러남)
@@ -96,6 +103,22 @@ class Autopilot extends ChangeNotifier {
       await run(now);
     } finally {
       _busy = false;
+    }
+  }
+
+  /// 주간 정산 알림 (AI 안 씀): 정산 시각 ~ 초기화 사이에 한 번, 여러 PC 중 한 대만
+  Future<void> settle(DateTime now) async {
+    if (!settleEvent || !sendEvent || !ai.supported) return;
+    for (final g in store.games) {
+      final s = weeklySettlement(g, now);
+      if (s == null || now.isBefore(s.when) || now.difference(s.when) > const Duration(hours: 12)) continue;
+      final id = 'settle:${g.id}:${g.weekKey(now)}';
+      if (store.notes.any((n) => n.id == id)) continue;
+      final me = ai.deviceId;
+      store.saveNote(AiNote(id: id, type: 'auto', title: '주간 정산', body: '', createdAt: now, by: me, claimedAt: now));
+      await Future<void>.delayed(claimWait);
+      if (store.notes.where((n) => n.id == id).firstOrNull?.by != me) continue;
+      store.addEvent(s.title, s.body, url: '/');
     }
   }
 

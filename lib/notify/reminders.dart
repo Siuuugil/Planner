@@ -92,10 +92,11 @@ List<Reminder> planReminders(
       if (e.allDay) {
         add(Reminder(key, atHour(e.start), '$kind · 오늘', e.title));
       } else {
+        final lead = e.remindMinutes ?? s.scheduleLeadMinutes;
         add(Reminder(
           key,
-          e.start.subtract(Duration(minutes: s.scheduleLeadMinutes)),
-          '$kind · ${s.scheduleLeadMinutes}분 뒤',
+          e.start.subtract(Duration(minutes: lead)),
+          '$kind · $lead분 뒤',
           e.title,
         ));
       }
@@ -132,6 +133,10 @@ List<Reminder> planReminders(
         }
       }
 
+      // 주간 정산: 초기화 전날 저녁 8시에 안 잡은 보스·놓칠 메소·메소 목표 지연
+      final settle = weeklySettlement(g, now);
+      if (settle != null) add(Reminder('settle:${g.id}:${g.weekKey(now)}', settle.when, settle.title, settle.body));
+
       if (weekly.isNotEmpty) {
         final start = g.periodStart(ChorePeriod.weekly, now);
         final reset = DateTime(start.year, start.month, start.day + 7, g.resetHour);
@@ -154,4 +159,31 @@ List<Reminder> planReminders(
 
   out.sort((a, b) => a.when.compareTo(b.when));
   return out.take(limit).toList();
+}
+
+/// 주간 정산 알림 내용 (안 잡은 주간 보스가 없으면 null). 초기화 전날 저녁 8시.
+({DateTime when, String title, String body})? weeklySettlement(Game g, DateTime now) {
+  final boss = g.chores.where((c) => c.isBoss && !g.isMonthly(c)).toList();
+  final undone = boss.where((c) => !g.isChoreDone(c, now)).toList();
+  if (undone.isEmpty) return null;
+  final start = g.periodStart(ChorePeriod.weekly, now);
+  final reset = DateTime(start.year, start.month, start.day + 7, g.resetHour);
+  final when = DateTime(reset.year, reset.month, reset.day - 1, 20);
+  final missed = undone.fold<int>(0, (a, c) => a + g.bossIncome(c));
+  final names = undone.map((c) => c.title).toList();
+  final b = StringBuffer(names.take(4).join(', '));
+  if (names.length > 4) b.write(' 외 ${names.length - 4}개');
+  if (missed > 0) {
+    b.write('\n놓치면 💎 ${koreanNumber(missed)} 메소');
+    // 한 주 속도 (주간 + 월간을 주 단위로)
+    final weekly = g.chores
+        .where((c) => c.isBoss)
+        .fold<int>(0, (a, c) => a + (g.isMonthly(c) ? g.bossIncome(c) * 12 ~/ 52 : g.bossIncome(c)));
+    final goal = g.crystalGoals.where((x) => !x.achieved).firstOrNull;
+    if (goal != null && weekly > 0) {
+      final days = (missed / weekly * 7).ceil();
+      if (days > 0) b.write(' · 🎯 ${goal.title} 약 $days일 밀려요');
+    }
+  }
+  return (when: when, title: '🛡️ 주간 정산 · 안 잡은 보스 ${undone.length}개', body: b.toString());
 }

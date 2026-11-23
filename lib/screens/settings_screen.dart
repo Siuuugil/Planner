@@ -603,6 +603,12 @@ class _AutopilotPanelState extends State<_AutopilotPanel> {
             value: ap.sendEvent,
             onChanged: (v) => setState(() => ap.sendEvent = v),
           ),
+          SwitchListTile(
+            title: const Text('🛡️ 주간 정산도 보내기'),
+            subtitle: const Text('초기화 전날 저녁 8시, 안 잡은 보스·놓칠 메소·메소 목표가 며칠 밀리는지 (폰 앱 알림과 별개)'),
+            value: ap.settleEvent,
+            onChanged: ap.sendEvent ? (v) => setState(() => ap.settleEvent = v) : null,
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: Row(

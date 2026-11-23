@@ -392,6 +392,7 @@ class _EquipPanelState extends State<_EquipPanel> {
                   child: Column(
                     children: [
                       EquipGrid(items: items, characterImage: c.image),
+                      if (c.gear.isNotEmpty) _SpecUpCheck(specUpAdvice(c.gear)),
                       if (presets.length > 1) ...[
                         const SizedBox(height: 10),
                         Row(
@@ -416,6 +417,38 @@ class _EquipPanelState extends State<_EquipPanel> {
                 ),
     );
   }
+}
+
+/// 스펙업 체크: 올릴 만한 장비 (스타포스 → 잠재 → 에디셔널)
+class _SpecUpCheck extends StatelessWidget {
+  const _SpecUpCheck(this.advice);
+
+  final List<String> advice;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(top: 12),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: Ui.soft, borderRadius: BorderRadius.circular(10)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('📈 스펙업 체크', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            if (advice.isEmpty)
+              const Text('22성·잠재·에디셔널 다 챙겼어요 👍', style: TextStyle(fontSize: 13))
+            else
+              for (final a in advice)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(a, style: const TextStyle(fontSize: 13)),
+                ),
+            const SizedBox(height: 4),
+            Text('대략적인 기준이에요. 자세한 우선순위는 AI 메이플 코치에게 "지금 제일 먼저 할 스펙업은?"',
+                style: TextStyle(color: Ui.subtext, fontSize: 11.5)),
+          ],
+        ),
+      );
 }
 
 /// 메이플 공식 장비창 배치 (가운데 캐릭터, 왼쪽 반지·펜던트, 오른쪽 방어구, 아래 무기·장신구)

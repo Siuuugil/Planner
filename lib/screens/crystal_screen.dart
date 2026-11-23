@@ -491,6 +491,28 @@ class _GoalPanel extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (g.itemPrices.isNotEmpty) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('전에 정한 가격', style: TextStyle(color: Ui.subtext, fontSize: 12.5)),
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final e in g.itemPrices.entries)
+                      ActionChip(
+                        label: Text('${e.key} · ${koreanNumber(e.value)}'),
+                        onPressed: () {
+                          title.text = e.key;
+                          amount.text = (e.value / 100000000).toStringAsFixed(e.value % 100000000 == 0 ? 0 : 1);
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
               TextField(
                 controller: title,
                 autofocus: true,
@@ -519,6 +541,7 @@ class _GoalPanel extends StatelessWidget {
     title.dispose();
     amount.dispose();
     if (ok != true || eok == null || eok <= 0 || name.isEmpty) return;
+    g.itemPrices[name] = (eok * 100000000).round();
     g.goals.add(Goal(
       id: newId(),
       title: name,

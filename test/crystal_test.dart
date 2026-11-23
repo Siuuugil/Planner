@@ -334,4 +334,16 @@ void main() {
       expect(back.crystalGoals.single.current, 3e9);
     });
   });
+
+  test('주간 정산: 안 잡은 보스·놓칠 메소·목표 지연, 초기화 전날 저녁 8시', () {
+    final g = maple();
+    g.goals.add(Goal(id: 'm', title: '미트라', target: 14e9, autoMetric: 'crystal', autoSince: '2026-11-19'));
+    final now = DateTime(2026, 11, 23, 12); // 월요일, 목요일 0시 초기화
+    final s = weeklySettlement(g, now)!;
+    expect(s.when, DateTime(2026, 11, 25, 20));
+    expect(s.title, contains('2개'));
+    expect(s.body, contains('하드 루시드'));
+    expect(s.body, contains('미트라'));
+    expect(s.body, contains('일 밀려요'));
+  });
 }

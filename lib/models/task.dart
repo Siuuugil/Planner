@@ -45,8 +45,24 @@ class Task {
 
   int get stepsDone => steps.where((s) => s.done).length;
 
+  /// 끝낸 날짜 기록 (`extra['doneLog']`, 'YYYY-MM-DD', 최근 60개) — 통계 화면용. 반복 할 일은 회차마다 쌓인다
+  List<String> get doneLog => [for (final d in (extra['doneLog'] as List? ?? [])) '$d'];
+
+  void _log(bool v, DateTime day) {
+    final log = doneLog;
+    if (v) {
+      log.add(dayKey(day));
+    } else {
+      final i = log.lastIndexOf(dayKey(day));
+      if (i < 0) return;
+      log.removeAt(i);
+    }
+    extra['doneLog'] = log.length > 60 ? log.sublist(log.length - 60) : log;
+  }
+
   /// 완료 처리. 반복이면 마감을 다음 회차로 옮기고 단계는 다시 처음부터. 반복이 끝났으면 진짜 완료
   void complete(bool v, {DateTime? today}) {
+    if (v != done || (v && repeat != null)) _log(v, today ?? DateTime.now());
     if (!v || repeat == null || due == null) {
       done = v;
       return;

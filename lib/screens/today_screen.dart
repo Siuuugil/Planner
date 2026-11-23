@@ -15,6 +15,7 @@ import '../widgets/task_widgets.dart';
 import 'account_screen.dart';
 import 'ai_screen.dart';
 import 'capture_screen.dart';
+import 'stats_screen.dart';
 import 'voice_add.dart';
 import 'settings_screen.dart';
 
@@ -147,26 +148,41 @@ class TodayScreen extends StatelessWidget {
                           MaterialPageRoute(builder: (_) => const AiScreen()),
                         ),
                       ),
-                      IconButton(
-                        tooltip: hide ? '게임 보이기' : '게임 숨기기 (회사 모드)',
-                        icon: Icon(hide ? Icons.videogame_asset_off_outlined : Icons.sports_esports_outlined,
-                            color: hide ? Ui.subtext : Ui.purple),
-                        onPressed: () {
-                          store.hideGames = !hide;
-                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                            content: Text(!hide ? '게임을 숨겼어요 (홈·캘린더·탭)' : '게임을 다시 보여줘요'),
-                            duration: const Duration(seconds: 2),
-                          ));
-                        },
-                      ),
                       const SyncButton(),
-                      IconButton(
-                        tooltip: '설정',
-                        icon: const Icon(Icons.settings_outlined),
-                        onPressed: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const SettingsScreen()),
-                        ),
+                      PopupMenuButton<String>(
+                        tooltip: '더 보기',
+                        icon: const Icon(Icons.more_vert),
+                        onSelected: (v) {
+                          switch (v) {
+                            case 'games':
+                              store.hideGames = !hide;
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                content: Text(!hide ? '게임을 숨겼어요 (홈·캘린더·탭)' : '게임을 다시 보여줘요'),
+                                duration: const Duration(seconds: 2),
+                              ));
+                            case 'stats':
+                              Navigator.push(context, MaterialPageRoute(builder: (_) => const StatsScreen()));
+                            case 'settings':
+                              Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen()));
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          PopupMenuItem(
+                            value: 'games',
+                            child: ListTile(
+                              leading: Icon(hide ? Icons.sports_esports_outlined : Icons.videogame_asset_off_outlined),
+                              title: Text(hide ? '게임 보이기' : '게임 숨기기 (회사 모드)'),
+                            ),
+                          ),
+                          const PopupMenuItem(
+                            value: 'stats',
+                            child: ListTile(leading: Icon(Icons.insights_outlined), title: Text('📊 통계')),
+                          ),
+                          const PopupMenuItem(
+                            value: 'settings',
+                            child: ListTile(leading: Icon(Icons.settings_outlined), title: Text('설정')),
+                          ),
+                        ],
                       ),
                     ],
                   ),

@@ -389,6 +389,7 @@ class _AiPanelState extends State<_AiPanel> {
             child: Text('친구: 반말·욕·수위 있는 드립까지 편하게 · 연인: 다정하게 챙기면서 플러팅·농담 (폰에서 보낸 대화에도 적용)',
                 style: TextStyle(color: Ui.subtext, fontSize: 12.5)),
           ),
+          _MemoryTile(widget.ai),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('폰·웹 대화에 이 PC가 답하기'),
@@ -415,6 +416,73 @@ class _AiPanelState extends State<_AiPanel> {
 }
 
 /// '내 목소리': PC의 음성 서버(voice_server)로 AI 답을 내 목소리로 읽게 한다
+/// 🧠 대화 기억: AI가 대화에서 알게 된 것 (보고 지우기·직접 넣기)
+class _MemoryTile extends StatelessWidget {
+  const _MemoryTile(this.ai);
+
+  final AiService ai;
+
+  Future<void> _add(BuildContext context) async {
+    final ctrl = TextEditingController();
+    final t = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('🧠 기억 넣기'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: '예: 월요일 오전엔 회의가 많아서 바빠'),
+          onSubmitted: (v) => Navigator.pop(d, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('취소')),
+          FilledButton(onPressed: () => Navigator.pop(d, ctrl.text), child: const Text('넣기')),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (t != null) ai.addMemory(t);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    StoreScope.of(context); // 기억이 바뀌면 다시 그림
+    final list = ai.memories;
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      title: Text('🧠 대화 기억 (${list.length})'),
+      subtitle: const Text('대화에서 알게 된 취향·습관을 기억해서 답·계획에 반영해요. 모든 기기에 동기화'),
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('대화에서 기억하기'),
+          value: ai.remember,
+          onChanged: (v) => ai.remember = v,
+        ),
+        for (final m in list)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text(m.title),
+            trailing: IconButton(
+              tooltip: '잊기',
+              icon: const Icon(Icons.close, size: 18),
+              onPressed: () => StoreScope.read(context).deleteNote(m),
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            icon: const Icon(Icons.add),
+            label: const Text('직접 넣기'),
+            onPressed: () => _add(context),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _MyVoicePanel extends StatefulWidget {
   const _MyVoicePanel(this.ai, this.mv);
 

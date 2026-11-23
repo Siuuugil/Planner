@@ -237,7 +237,7 @@ String _personaLine(String persona, bool hideGames) {
 
 /// 대화 프롬프트. 바꾸는 일은 actions로 제안만 하고, 사용자가 확인해야 적용된다.
 String chatPrompt(String message, String context, List<AiNote> history, DateTime now,
-        {required bool hideGames, String persona = 'assistant'}) =>
+        {required bool hideGames, String persona = 'assistant', List<String> memories = const []}) =>
     '''
 ${_personaLine(persona, hideGames)} 한국어로 답하고, 소리 내어 읽기 좋게 너무 길지 않게.
 아래 [상황]과 [숫자]는 앱이 준 정확한 값이니 이것만 근거로 하고, 모르는 건 지어내지 마.${hideGames ? ' 게임 이야기는 하지 마 (회사 모드).' : ''}
@@ -253,10 +253,11 @@ actions 종류:
 - {"type":"check_chore","chore":"[상황]에 있는 숙제·보스 이름 그대로"}
 - {"type":"add_steps","task":"할 일 제목","steps":["단계1","단계2"]}  (큰 일을 쪼개 달라고 하면 그 할 일 안에 단계로)
 
-형식: {"reply":"답","emotion":"neutral","actions":[...]}  (제안할 게 없으면 actions는 [])
+형식: {"reply":"답","emotion":"neutral","actions":[...],"remember":[]}  (제안할 게 없으면 actions는 [])
+remember: 사용자가 이번에 새로 알려 준, 앞으로도 참고할 만한 사실(취향·습관·요일별 패턴·사람·건강 등)을 한 줄씩 짧게. 없거나 이미 [기억]에 있으면 [].
 emotion: 답을 소리 내어 읽을 때의 말투. neutral(보통) · happy(축하·칭찬) · calm(위로·차분) · sad(아쉬움·걱정) · excited(신남·응원) 중 하나
 
-[상황]
+${memories.isEmpty ? '' : '[기억] (예전 대화에서 사용자가 알려 준 것. 답이나 계획에 자연스럽게 반영)\n${memories.map((m) => '- $m').join('\n')}\n\n'}[상황]
 $context
 ${history.isEmpty ? '' : '[최근 대화]\n${history.map((h) => '사용자: ${h.title}\n너: ${h.body}').join('\n')}\n'}
 사용자: $message''';
@@ -496,6 +497,7 @@ class AiService extends ChangeNotifier {
       try {
         final json = await _ask('폰·웹 대화', _chatPromptFor(req.title, excludeId: req.id), model: chatModel);
         final ans = parseChat(json, req.title, req.createdAt);
+        _remember(json);
         await _saveAnswer(AiNote(
             id: req.id, type: 'chat', title: req.title, body: ans.body, createdAt: req.createdAt,
             actions: ans.actions, emotion: ans.emotion, by: me));
@@ -515,6 +517,45 @@ class AiService extends ChangeNotifier {
   void requestChat(String message) {
     final now = DateTime.now();
     store.saveNote(AiNote(id: 'chat:${now.microsecondsSinceEpoch}', type: 'chat', title: message, body: '', createdAt: now, status: 'pending'));
+  }
+
+  /// 대화 기억: AI가 대화에서 알게 된 사실 (`ai` 행 type 'memory', title = 한 줄). 최근 순
+  List<AiNote> get memories => store.notes.where((n) => n.type == 'memory').toList()
+    ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+  static const maxMemories = 40;
+
+  /// 대화에서 알게 된 걸 기억할지 (기본 켜짐)
+  bool get remember => _prefs.getBool('ai_remember') ?? true;
+
+  set remember(bool v) {
+    _prefs.setBool('ai_remember', v);
+    notifyListeners();
+  }
+
+  void _remember(Map<String, dynamic> json) {
+    if (!remember) return;
+    final known = memories.map((m) => m.title.trim()).toSet();
+    final now = DateTime.now();
+    var i = 0;
+    for (final r in (json['remember'] as List? ?? [])) {
+      final t = '$r'.trim();
+      if (t.isEmpty || t.length > 120 || known.contains(t)) continue;
+      known.add(t);
+      store.saveNote(AiNote(
+          id: 'mem:${now.microsecondsSinceEpoch + i++}', type: 'memory', title: t, body: '', createdAt: now));
+    }
+    // 오래된 것부터 정리
+    for (final old in memories.skip(maxMemories)) {
+      store.deleteNote(old);
+    }
+  }
+
+  void addMemory(String text) {
+    final t = text.trim();
+    if (t.isEmpty) return;
+    final now = DateTime.now();
+    store.saveNote(AiNote(id: 'mem:${now.microsecondsSinceEpoch}', type: 'memory', title: t, body: '', createdAt: now));
   }
 
   /// 대화에 쓸 모델 (빠른 답: haiku · 보통: sonnet · '' = Claude Code 기본 설정)
@@ -549,7 +590,8 @@ class AiService extends ChangeNotifier {
   /// 오늘 계획을 만들어 저장 (오늘 계획이 있으면 바꾼다)
   Future<AiNote> planToday() async {
     final now = DateTime.now();
-    final json = await _ask('오늘 계획', planPrompt(plannerContext(store, now), now, hideGames: store.hideGames));
+    final ctx = '${plannerContext(store, now)}${remember && memories.isNotEmpty ? '\n[기억] (사용자가 예전에 알려 준 것)\n${memories.map((m) => '- ${m.title}').join('\n')}' : ''}';
+    final json = await _ask('오늘 계획', planPrompt(ctx, now, hideGames: store.hideGames));
     final note = parsePlan(json, now);
     store.saveNote(note);
     return note;
@@ -587,6 +629,7 @@ class AiService extends ChangeNotifier {
     final now = DateTime.now();
     final json = await _ask('대화', _chatPromptFor(message), model: chatModel);
     final note = parseChat(json, message, now);
+    _remember(json);
     unawaited(_saveAnswer(note));
     return note;
   }
@@ -620,7 +663,8 @@ class AiService extends ChangeNotifier {
     final context = store.hideGames
         ? plannerContext(store, now)
         : '${plannerContext(store, now)}\n[숫자]\n${mapleContext(store, now)}';
-    return chatPrompt(message, context, history, now, hideGames: store.hideGames, persona: persona);
+    return chatPrompt(message, context, history, now,
+        hideGames: store.hideGames, persona: persona, memories: remember ? memories.map((m) => m.title).toList() : const []);
   }
 
   /// 제안 작업 적용. 결과를 한 줄로 돌려준다 (못 찾으면 그 이유).

@@ -4,7 +4,9 @@ import 'package:game_planner/models/game.dart';
 import 'package:game_planner/models/maple_character.dart';
 import 'package:game_planner/models/repeat.dart';
 import 'package:game_planner/models/schedule.dart';
+import 'package:game_planner/models/task.dart';
 import 'package:game_planner/notify/reminders.dart';
+import 'package:game_planner/screens/stats_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -42,5 +44,28 @@ void main() {
         .toList();
     expect(r.map((x) => x.when), [DateTime(2026, 11, 25, 20, 30), DateTime(2026, 12, 2, 20, 30)]);
     expect(r.first.title, contains('30분 뒤'));
+  });
+
+  test('통계: 끝낸 날짜가 쌓이고(반복은 회차마다), 체크를 풀면 빠진다', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = AppStore(await SharedPreferences.getInstance());
+    final now = DateTime(2026, 11, 23, 12);
+    final a = Task(id: 'a', title: '보고서', category: TaskCategory.work);
+    final b = Task(id: 'b', title: '운동', category: TaskCategory.etc, due: DateTime(2026, 11, 23), repeat: const Repeat(RepeatFreq.daily));
+    store.tasks.addAll([a, b]);
+    a.complete(true, today: now);
+    b.complete(true, today: now);
+    b.complete(true, today: now);
+    final c = Task(id: 'c', title: '취소', category: TaskCategory.work)
+      ..complete(true, today: now)
+      ..complete(false, today: now);
+    store.tasks.add(c);
+    expect(b.doneLog.length, 2);
+    expect(c.doneLog, isEmpty);
+    expect(Task.fromJson(a.toJson()).doneLog, ['2026-11-23']);
+    final s = statsSummary(store, now);
+    expect(s.tasksThisMonth, 3);
+    expect(s.doneByDay.last, 3);
+    expect(s.doneByDay.length, 30);
   });
 }

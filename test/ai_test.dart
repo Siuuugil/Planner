@@ -347,4 +347,23 @@ void main() {
       expect((back.by, back.claimedAt), ('A', at));
     });
   });
+
+  test('대화 기억: 새로 알게 된 건 저장하고 다음 대화·계획 프롬프트에 넣는다, 중복은 안 넣음', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final store = AppStore(prefs);
+    final prompts = <String>[];
+    final ai = AiService(store, prefs, supportedOverride: false, askOverride: (p) async {
+      prompts.add(p);
+      return {'reply': '알겠어', 'actions': [], 'remember': ['월요일 오전엔 회의가 많음', '']};
+    });
+    await ai.chat('나 월요일 오전엔 회의 많아');
+    await ai.chat('그렇다고');
+    expect(ai.memories.map((m) => m.title), ['월요일 오전엔 회의가 많음']);
+    expect(prompts.first, isNot(contains('[기억] (예전')));
+    expect(prompts.last, contains('- 월요일 오전엔 회의가 많음'));
+    ai.remember = false;
+    await ai.chat('또');
+    expect(prompts.last, isNot(contains('[기억] (예전')));
+  });
 }

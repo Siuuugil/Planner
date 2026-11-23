@@ -34,13 +34,18 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
   - 일정: 한 행이 반복 전체. `start`는 첫 회차, 날짜마다 펼쳐서 보여 준다. 회차별 완료 `doneDates`, 이날만 빼기 `skipDates` (`['YYYY-MM-DD']`). **반복을 모르는 앱은 첫 날짜에만 보인다** (PC 마을 `agenda`가 펼치려면 `occursOn` 규칙을 따라야 함).
   - 할 일: 끝내면 `due`가 다음 회차로 바뀌고 `done`은 false 그대로.
 - `steps` (할 일): `[{title, done}]` 하위 단계.
+- 할 일 `doneLog` (`extra`, `['YYYY-MM-DD']` 최근 60개): 끝낸 날짜 기록 (반복 할 일은 회차마다), 통계 화면용.
+- 일정 `remind` (`extra`, 분): 이 일정만 따로 정한 알림. 보스 파티 일정 id `party-<숙제 id>` (매주 반복 게임 일정, `lib/widgets/game_widgets.dart` `showPartyTimeDialog`).
+- 메이플 캐릭터 행 `gear`: `[{slot, name, star?, grade?, addGrade?}]` 장비 요약 (장비창을 불러올 때 저장, 스펙업 체크 `specUpAdvice`·AI 코치 문맥). 게임 행 `itemPrices`: `{아이템 이름: 메소}` 메소 목표 가격 기억.
 - 메이플 게임 행 `goals`의 결정석 목표(`autoMetric: 'crystal'`)는 **리스트 순서가 우선순위**(위가 1순위). 모은 돈(가장 먼저 만든 목표의 `autoSince`부터)을 1순위부터 채운다 (`Game.recomputeCrystals`). 산 목표는 `crystalSpent: [{since, amount}]`에 남기고 그만큼 뺀다.
 - 메이플 게임 행의 자동 숙제 id `sym-<캐릭터 id>`(심볼 일일), 썬데이 메이플 일정 id `nx-evt-<공지 번호>`(그날 종일 게임 일정) — id가 정해져 있어 여러 기기에서 겹치지 않음. 다른 넥슨 이벤트는 일정으로 저장하지 않고 기기마다 받아서 '메이플 이벤트' 칸·캘린더(끝나는 날)에만 보여 준다 (`MapleService.others`, 캐시 `nx_events_cache`).
 
 ### 그 밖의 공유 자원
 
 - **Supabase Storage `voice` 버킷** (비공개, 최대 5MB, mp3/wav): AI 답을 '내 목소리'로 만든 음성. 경로 `<user_id>/<노트 id>.mp3`, RLS로 본인 폴더만. 재생은 서명 URL(10분). 대화를 지우면 파일도 지움 (`AiService.deleteChats`·`deleteChatPart`). PC 앱이 켠 지 1분 뒤 어느 노트에도 안 쓰이는 파일을 정리한다 (SQL로는 storage 파일을 못 지움 — Storage API만).
-- **`ai` 행 type `auto`** (id `auto:<날짜>`): 그날 AI 자동 실행을 잡은 PC 표시 (`by`·`claimedAt`, 여러 PC 중 한 대만). 화면엔 안 보임.
+- **`ai` 행 type `auto`** (id `auto:<날짜>`): 그날 AI 자동 실행을 잡은 PC 표시 (`by`·`claimedAt`, 여러 PC 중 한 대만). 주간 정산 event를 보낸 표시는 id `settle:<게임 id>:<주 키>`. 화면엔 안 보임.
+- **`ai` 행 type `memory`** (id `mem:<시각>`, `title` = 한 줄): AI 대화 기억. 대화 답 JSON의 `remember`로 쌓이고(최대 40개) 대화·오늘 계획 프롬프트에 `[기억]`으로 들어간다. 설정에서 보기·지우기.
+- DB에는 다른 앱이 쓰는 kind `ask`(PC 마을 주민에게 묻기)도 있다 — 앱은 무시.
 - 대화 한쪽만 지우면 `title`(내 말) 또는 `body`(답)를 빈 글로 저장, 둘 다 비면 행을 지운다.
 - **`ai` 행의 대화 상태** (`AiNote.status`): 폰·웹은 질문을 `{type:'chat', status:'pending'}`로 쓰고, PC 앱이 `'working'`으로 잡은 뒤 답을 채우며 `status`를 지운다 (`null` = 답 완료, `'error'` = 실패). 내 목소리를 쓰면 글 답을 먼저 `'voice'`로 저장하고(글은 보이되 아직 안 읽음), 음성이 붙으면 `null`. 여러 PC가 켜져 있으면 `by`(기기 id)로 한 대만 답한다. 다른 앱이 `ai` 행을 읽을 때 이 값을 참고.
 
@@ -48,6 +53,9 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
 
 - AI는 **PC 앱에서만** 사용자 PC의 Claude Code CLI로 실행 (`lib/ai/claude_cli*.dart`, API 키 없음). 폰·웹은 위 `pending` 중계로 PC에게 묻는다.
 - 음성: 폰·웹 음성 인식(`speech_to_text`) + 읽기(`flutter_tts`), PC의 '내 목소리'는 `voice_server/`.
+- 🎤 말로 바로 추가는 AI 없이 `lib/ai/quick_parse.dart` `parseQuickKorean`(오늘·내일·요일·N월 N일·오전/오후 N시 반, "까지"=할 일) → `lib/screens/voice_add.dart`.
+- 주간 정산 `weeklySettlement`(`lib/notify/reminders.dart`): 폰 알림 + PC `Autopilot.settle`이 `event`로.
+- Android 홈 위젯: `lib/data/home_widget_sync.dart`(`home_widget`, `w_title`·`w_body`) → `android/.../MyPlannerWidget.kt`, 레이아웃 `res/layout/myplanner_widget.xml`.
 - AI 자동 실행 `lib/ai/autopilot.dart`(PC, 1분마다 확인): 정한 시각 이후 하루 한 번 오늘 계획 → `event`. 대화 말투(비서·친구·연인)는 `AiService.persona`, 대화 모델(빠르게 haiku·보통 sonnet·기본)은 `AiService.chatModel` (CLI `--model`, 대화에만). CLI는 `--strict-mcp-config`로 사용자 MCP 서버를 안 띄운다(속도).
 - **`voice_server/`**: 앱과 따로 도는 PC용 Python 서버 (`127.0.0.1:9800`, GPT-SoVITS api_v2 또는 Qwen3-TTS). CI는 빌드하지 않음. 테스트는 `cd voice_server && python -m unittest test_server.py`. 설치·학습 보조 스크립트(`install_windows.ps1`, `setup_voice.py`, `asr_korean.py`, `fix_korean_mecab.py`)도 여기.
 

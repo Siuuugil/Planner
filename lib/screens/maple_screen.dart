@@ -50,6 +50,12 @@ class _MapleScreenState extends State<MapleScreen> {
             icon: const Icon(Icons.person_add_alt),
             onPressed: maple.hasKey ? () => showCharacterSearch(context, maple) : () => _openSettings(context),
           ),
+        if (char != null)
+          IconButton(
+            tooltip: '${char.name} 삭제',
+            icon: const Icon(Icons.person_remove_alt_1_outlined),
+            onPressed: () => confirmDeleteCharacter(context, char),
+          ),
       ],
       body: ListView(
         padding: const EdgeInsets.only(bottom: 96),
@@ -316,6 +322,7 @@ class _CharacterCard extends StatelessWidget {
             context,
             MaterialPageRoute(builder: (_) => CharacterScreen(characterId: c.id)),
           ),
+          onLongPress: () => confirmDeleteCharacter(context, c),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
             child: Row(

@@ -48,21 +48,7 @@ class CharacterScreen extends StatelessWidget {
           tooltip: '캐릭터 삭제',
           icon: const Icon(Icons.delete),
           onPressed: () async {
-            final ok = await showDialog<bool>(
-              context: context,
-              builder: (d) => AlertDialog(
-                title: Text('${c.name} 삭제'),
-                content: const Text('성장 기록도 함께 삭제돼요. 연결된 목표는 남지만 자동 갱신이 멈춰요.'),
-                actions: [
-                  TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('취소')),
-                  FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('삭제')),
-                ],
-              ),
-            );
-            if (ok == true && context.mounted) {
-              Navigator.pop(context);
-              store.deleteCharacter(c);
-            }
+            if (await confirmDeleteCharacter(context, c) && context.mounted) Navigator.pop(context);
           },
         ),
       ],
@@ -647,6 +633,25 @@ class _ItemDetail extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 캐릭터 삭제 확인 후 삭제. 지웠으면 true
+Future<bool> confirmDeleteCharacter(BuildContext context, MapleCharacter c) async {
+  final store = StoreScope.read(context);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => AlertDialog(
+      title: Text('${c.name} 삭제'),
+      content: const Text('성장 기록도 함께 삭제돼요. 연결된 목표는 남지만 자동 갱신이 멈춰요.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('취소')),
+        FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('삭제')),
+      ],
+    ),
+  );
+  if (ok != true) return false;
+  store.deleteCharacter(c);
+  return true;
 }
 
 /// 넥슨 API 호출 오류를 스낵바로 보여준다.

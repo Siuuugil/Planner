@@ -6,8 +6,9 @@ create table public.items (
   id text not null,
   -- event: PC 마을이 폰 푸시·디스코드 DM으로 보내는 알림
   -- inbox: 📥 수집 (플래너 공유·빠른 입력 → PC 마을이 처리 후 deleted 표시)
+  -- ask: PC 마을 주민에게 묻기 (PC 마을이 답을 채움)
   kind text not null constraint items_kind_check
-    check (kind in ('schedule', 'game', 'task', 'maple', 'mark', 'ai', 'event', 'inbox')),
+    check (kind in ('schedule', 'game', 'task', 'maple', 'mark', 'ai', 'event', 'inbox', 'ask')),
   data jsonb,
   deleted boolean not null default false,
   updated_at timestamptz not null,

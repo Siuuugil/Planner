@@ -596,7 +596,7 @@ class _MyVoicePanelState extends State<_MyVoicePanel> {
             )
           else ...[
             Text(
-              'VoiceStudio 앱(github.com/VoiceStudio-Labs/VoiceStudio)을 이 PC에 설치하고 켜 두면, 앱의 로컬 API로 읽어요. '
+              'VoiceStudio 앱(github.com/debpalash/VoiceStudio)을 이 PC에 설치하고 켜 두면, 앱의 로컬 API로 읽어요. '
               'VoiceStudio에서 목소리를 복제해 두고 아래에서 고르세요. 감정 말투는 VoiceStudio엔 없어서 한 목소리로 읽어요.',
               style: TextStyle(color: Ui.subtext, fontSize: 12.5, height: 1.5),
             ),

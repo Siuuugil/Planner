@@ -62,7 +62,7 @@
     - 핸즈프리(🎧): 답을 다 읽으면 자동으로 다시 들음 → 계속 말로 대화
     - PC 앱도 답을 읽어줌. Windows 음성 인식은 한국어가 안 돼서 입력은 Win + H (Windows 음성 입력) 사용
   - **🗣 내 목소리**: AI 답을 내 목소리로 (GPT-SoVITS 학습 또는 Qwen3-TTS 복제, PC GPU에서 실행)
-    - 엔진 고르기: **내 음성 서버**(voice_server, 감정별 말투) 또는 **VoiceStudio**([VoiceStudio-Labs/VoiceStudio](https://github.com/VoiceStudio-Labs/VoiceStudio) 앱의 로컬 API, 앱에서 복제한 목소리 하나로)
+    - 엔진 고르기: **내 음성 서버**(voice_server, 감정별 말투) 또는 **VoiceStudio**([debpalash/VoiceStudio](https://github.com/debpalash/VoiceStudio) 앱의 로컬 API, 앱에서 복제한 목소리 하나로)
     - AI가 답마다 감정(보통·기쁨·차분·아쉬움·신남)을 고르고, 그 감정으로 녹음한 내 참고 음성의 말투를 따라 읽음
     - PC가 만든 음성은 계정 저장소에 올라가서 폰·웹에서도 같은 목소리로 들림
     - 설치·녹음·학습 방법: [voice_server/README.md](voice_server/README.md)

@@ -50,8 +50,8 @@ class ClaudeCli {
         throw const ClaudeCliException(
             'claude 명령을 찾지 못했어요. Claude Code를 설치하고 터미널에서 한 번 로그인해 주세요.');
       }
-      final out = p.stdout.transform(utf8.decoder).join();
-      final err = p.stderr.transform(utf8.decoder).join();
+      final out = _collect(p.stdout);
+      final err = _collect(p.stderr);
       if (stdin != null) p.stdin.add(utf8.encode(stdin));
       await p.stdin.close();
       final code = await p.exitCode.timeout(timeout ?? const Duration(minutes: 3), onTimeout: () {
@@ -61,6 +61,16 @@ class ClaudeCli {
       return (code, await out, await err);
     } finally {
       unawaited(dir.delete(recursive: true).catchError((_) => dir));
+    }
+  }
+
+  /// 출력은 UTF-8로 읽되, 한국어 Windows의 cmd 오류처럼 CP949로 온 글도 깨지지 않게 시스템 인코딩으로 다시 읽는다
+  static Future<String> _collect(Stream<List<int>> s) async {
+    final bytes = await s.fold<List<int>>(<int>[], (a, b) => a..addAll(b));
+    try {
+      return utf8.decode(bytes);
+    } on FormatException {
+      return systemEncoding.decode(bytes);
     }
   }
 

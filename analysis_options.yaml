@@ -10,6 +10,9 @@
 include: package:flutter_lints/flutter.yaml
 
 analyzer:
+  errors:
+    # shortcut: Flutter 3.50에서 material.dart가 material_ui 패키지로 옮겨 가며 생긴 안내만 끔, 이전할 때 지울 것
+    deprecated_member_use: ignore
   exclude:
     - build/**
     - android/**

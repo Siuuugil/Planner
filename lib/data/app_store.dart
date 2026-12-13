@@ -148,8 +148,29 @@ class AppStore extends ChangeNotifier {
     }
   }
 
+  /// 예전 기본 에오스 비율(×0.55)로 적힌 에오스 보스 기록을 지금 비율(메포 시세)로 맞춘다.
+  /// 메포 시세가 아직 없는 게임만 (예전 버전 앱이 저장하면 시세가 빠져서 다시 돌지만, 이미 맞춘 기록은 값이 달라 건너뜀)
+  void _fixOldEosIncome() {
+    const oldDefault = 0.55;
+    for (final g in games) {
+      if (g.mainMesoPrice != null || !g.charWorlds.containsValue('eos')) continue;
+      if (g.eosRate == oldDefault) continue; // 사용자가 일부러 0.55로 정한 경우
+      final byId = {for (final c in g.chores) c.id: c};
+      for (final e in marks.entries.toList()) {
+        final m = e.value;
+        final c = byId[m.choreId];
+        if (m.gameId != g.id || m.income == null || c == null || !g.isEos(c.charName)) continue;
+        if (m.income != (g.bossIncomeRaw(c) * oldDefault).round()) continue;
+        marks[e.key] = DoneMark(
+            id: m.id, gameId: m.gameId, choreId: m.choreId, at: m.at, week: m.week, income: g.bossIncome(c));
+      }
+      if (g.eosRate == defaultEosRate) g.setMesoPrices(defaultMainMesoPrice, defaultEosMesoPrice);
+    }
+  }
+
   /// 완료 기록 → 숙제 완료 상태·결정석 수익·결정석 목표 현재값
   void _hydrate() {
+    _fixOldEosIncome();
     final now = _clock();
     for (final g in games) {
       final latest = <String, DateTime>{};
@@ -651,6 +672,20 @@ class AppStore extends ChangeNotifier {
       );
     }
     commit();
+  }
+
+  /// 에오스 환산 비율이 [from] → [to]로 바뀌면, 에오스 캐릭터 보스의 완료 기록 수익을 새 비율로 다시 환산 (지난 주 포함).
+  /// commit은 부르는 쪽에서.
+  void rescaleEosIncome(Game g, double from, double to) {
+    if (from <= 0 || from == to) return;
+    final byId = {for (final c in g.chores) c.id: c};
+    for (final e in marks.entries.toList()) {
+      final m = e.value;
+      final c = byId[m.choreId];
+      if (m.gameId != g.id || m.income == null || c == null || !g.isEos(c.charName)) continue;
+      marks[e.key] = DoneMark(
+          id: m.id, gameId: m.gameId, choreId: m.choreId, at: m.at, week: m.week, income: (m.income! * to / from).round());
+    }
   }
 
   /// '메이플'이 들어간 게임 (없으면 null)

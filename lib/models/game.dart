@@ -176,8 +176,12 @@ const defaultBossPrices = <(String, int, bool)>[
   ('노멀 유피테르', 1560000000, false), ('하드 유피테르', 5387000000, false),
 ];
 
-/// 에오스 결정석을 메포로 바꿔 본캐 월드로 넘길 때 실제로 받는 비율
-const defaultEosRate = 0.55;
+/// 메포 시세 기본값 (원 / 1억 메소, 2026-12 사용자 입력): 본캐 월드(스카니아), 에오스(수수료 1% 뗀 값)
+const defaultMainMesoPrice = 2343;
+const defaultEosMesoPrice = 1197;
+
+/// 에오스 결정석을 메포로 바꿔 본캐 월드로 넘길 때 실제로 받는 비율 = 에오스 시세 ÷ 본캐 월드 시세
+const defaultEosRate = defaultEosMesoPrice / defaultMainMesoPrice;
 
 /// 주간 결정석 판매 제한 (캐릭터당, 월간 보스 제외)
 const weeklyCrystalLimit = 12;
@@ -384,6 +388,8 @@ class Game {
     List<BossPrice>? bosses,
     Map<String, String>? charWorlds,
     this.eosRate = defaultEosRate,
+    this.mainMesoPrice,
+    this.eosMesoPrice,
     Map<String, int>? crystalWeeks,
     List<CrystalSpend>? crystalSpent,
     Map<String, int>? itemPrices,
@@ -415,6 +421,19 @@ class Game {
 
   /// 에오스 결정석 → 본캐 월드(스카니아 등) 메소 환산 비율
   double eosRate;
+
+  /// 메포 시세 (원 / 1억 메소). 넣으면 [eosRate]를 에오스 ÷ 본캐로 다시 계산
+  int? mainMesoPrice;
+  int? eosMesoPrice;
+
+  void setMesoPrices(int main, int eos) {
+    mainMesoPrice = main;
+    eosMesoPrice = eos;
+    eosRate = eos / main;
+  }
+
+  /// 화면용 "0.511"
+  String get eosRateLabel => eosRate.toStringAsFixed(3);
 
   bool isEos(String? charName) => charName != null && charWorlds[charName] == 'eos';
 
@@ -698,6 +717,8 @@ class Game {
         if (crystalSpent.isNotEmpty) 'crystalSpent': crystalSpent.map((e) => e.toJson()).toList(),
         if (charWorlds.isNotEmpty) 'charWorlds': charWorlds,
         if (eosRate != defaultEosRate) 'eosRate': eosRate,
+        'mainMesoPrice': ?mainMesoPrice,
+        'eosMesoPrice': ?eosMesoPrice,
       };
 
   factory Game.fromJson(Map<String, dynamic> j) => Game(
@@ -718,6 +739,8 @@ class Game {
             .toList(),
         charWorlds: (j['charWorlds'] as Map? ?? {}).cast<String, String>(),
         eosRate: (j['eosRate'] as num?)?.toDouble() ?? defaultEosRate,
+        mainMesoPrice: (j['mainMesoPrice'] as num?)?.toInt(),
+        eosMesoPrice: (j['eosMesoPrice'] as num?)?.toInt(),
         crystalWeeks: (j['crystalWeeks'] as Map? ?? {})
             .map((k, v) => MapEntry(k as String, (v as num).toInt())),
         itemPrices: (j['itemPrices'] as Map? ?? {}).map((k, v) => MapEntry('$k', (v as num).toInt())),

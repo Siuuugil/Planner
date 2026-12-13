@@ -38,7 +38,7 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
 - `steps` (할 일): `[{title, done}]` 하위 단계.
 - 할 일 `doneLog` (`extra`, `['YYYY-MM-DD']` 최근 60개): 끝낸 날짜 기록 (반복 할 일은 회차마다), 통계 화면용.
 - 일정 `remind` (`extra`, 분): 이 일정만 따로 정한 알림. 보스 파티 일정 id `party-<숙제 id>` (매주 반복 게임 일정, `lib/widgets/game_widgets.dart` `showPartyTimeDialog`).
-- 메이플 캐릭터 행 `gear`: `[{slot, name, star?, grade?, addGrade?}]` 장비 요약 (장비창을 불러올 때 저장, 스펙업 체크 `specUpAdvice`·AI 코치 문맥). 게임 행 `itemPrices`: `{아이템 이름: 메소}` 메소 목표 가격 기억.
+- 메이플 캐릭터 행 `gear`: `[{slot, name, star?, grade?, addGrade?}]` 장비 요약 (장비창을 불러올 때 저장, 스펙업 체크 `specUpAdvice`·AI 코치 문맥). 게임 행 `itemPrices`: `{아이템 이름: 메소}` 메소 목표 가격 기억. 게임 행 `mainMesoPrice`·`eosMesoPrice`(원/1억, 에오스는 수수료 뗀 값): 에오스 환산 `eosRate` = 에오스 ÷ 본캐 (`Game.setMesoPrices`, 기본 2343·1197). 시세가 없던 게임은 예전 기본 ×0.55로 적힌 에오스 보스 기록을 한 번 새 비율로 맞춘다 (`AppStore._fixOldEosIncome`).
 - 메이플 게임 행 `goals`의 결정석 목표(`autoMetric: 'crystal'`)는 **리스트 순서가 우선순위**(위가 1순위). 모은 돈(가장 먼저 만든 목표의 `autoSince`부터)을 1순위부터 채운다 (`Game.recomputeCrystals`). 산 목표는 `crystalSpent: [{since, amount}]`에 남기고 그만큼 뺀다.
 - 메이플 게임 행의 자동 숙제 id `sym-<캐릭터 id>`(심볼 일일), 썬데이 메이플 일정 id `nx-evt-<공지 번호>`(그날 종일 게임 일정) — id가 정해져 있어 여러 기기에서 겹치지 않음. 다른 넥슨 이벤트는 일정으로 저장하지 않고 기기마다 받아서 '메이플 이벤트' 칸·캘린더(끝나는 날)에만 보여 준다 (`MapleService.others`, 캐시 `nx_events_cache`).
 
@@ -59,6 +59,7 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
 - 주간 정산 `weeklySettlement`(`lib/notify/reminders.dart`): 폰 알림 + PC `Autopilot.settle`이 `event`로.
 - Android 홈 위젯: `lib/data/home_widget_sync.dart`(`home_widget`, `w_title`·`w_body`) → `android/.../MyPlannerWidget.kt`, 레이아웃 `res/layout/myplanner_widget.xml`.
 - AI 자동 실행 `lib/ai/autopilot.dart`(PC, 1분마다 확인): 정한 시각 이후 하루 한 번 오늘 계획 → `event`. 대화 말투(비서·친구·연인)는 `AiService.persona`, 대화 모델(빠르게 haiku·보통 sonnet·기본)은 `AiService.chatModel` (CLI `--model`, 대화에만). CLI는 `--strict-mcp-config`로 사용자 MCP 서버를 안 띄운다(속도).
+- '내 목소리' 엔진은 둘 (`MyVoice.engine`, 기기별): `server` = `voice_server/`, `voicestudio` = VoiceStudio 앱의 ElevenLabs 호환 로컬 API (`127.0.0.1:3900/elevenlabs/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128`, 키는 `xi-api-key`, 이 기기 prefs에만).
 - **`voice_server/`**: 앱과 따로 도는 PC용 Python 서버 (`127.0.0.1:9800`, GPT-SoVITS api_v2 또는 Qwen3-TTS). CI는 빌드하지 않음. 테스트는 `cd voice_server && python -m unittest test_server.py`. 설치·학습 보조 스크립트(`install_windows.ps1`, `setup_voice.py`, `asr_korean.py`, `fix_korean_mecab.py`)도 여기.
 
 ## 동기화 구조 (`lib/data/`)

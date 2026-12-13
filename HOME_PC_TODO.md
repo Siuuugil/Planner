@@ -92,6 +92,11 @@ from public.items where kind = 'inbox' order by updated_at desc limit 10;
 - [ ] 📊 홈 ⋯ → 통계 (할 일은 이 버전부터 끝낸 것만 쌓임)
 - [ ] 🏘 PC 마을 `planner_agenda`·칙서에 반복 일정이 날짜마다 🔁로 보이는지 (마을 `git pull` 후)
 
+### 🗣 VoiceStudio · 💰 메포 시세 (2026-12-13)
+- [ ] 집 PC에 VoiceStudio 설치 (공식: github.com/VoiceStudio-Labs/VoiceStudio 릴리스 또는 voicestudio.sh — **비슷한 이름의 포크·포터블 exe는 받지 말 것**), 앱에서 목소리 복제
+- [ ] PC 앱 설정 → 내 목소리 → 엔진 "VoiceStudio" → 목소리 불러오기 → 고르기 → 연결 확인 → 직접 입력해서 듣기 (한국어 품질 비교)
+- [ ] 결정석 탭 "메포 시세 바꾸기 ✎" 또는 보스 고르기의 ×0.511 → 시세 입력 → 이번 주·지난 주 수익이 새 비율로 바뀌는지
+
 ### 🌙 다크 모드 · 💾 백업
 - [ ] 설정 → 화면 → 테마 어둡게/밝게/시스템 (PC·폰·웹)
 - [ ] 설정 → 백업 → 내보내기 (PC: 저장 위치, 폰: 공유, 웹: 내려받기) → 되돌리기 "합치기"

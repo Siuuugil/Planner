@@ -173,16 +173,47 @@ void main() {
   });
 
   group('에오스 (메포 환산)', () {
-    test('에오스 캐릭터 수익은 ×0.55, 원금도 따로', () {
+    test('에오스 캐릭터 수익은 메포 시세 비율(기본 1197/2343), 원금도 따로', () {
       final g = maple()..charWorlds['단풍이'] = 'eos';
       final wil = g.chores[1]; // 하드 윌 12억 솔로
       expect(g.bossIncomeRaw(wil), 1200000000);
-      expect(g.bossIncome(wil), 660000000);
+      expect(g.bossIncome(wil), 613060179);
       g.eosRate = 0.6;
       expect(g.bossIncome(wil), 720000000);
       final back = Game.fromJson(g.toJson());
       expect((back.isEos('단풍이'), back.eosRate), (true, 0.6));
       expect(Game.fromJson(maple().toJson()).eosRate, defaultEosRate);
+    });
+
+    test('메포 시세를 넣으면 비율이 바뀌고 저장되며, 체크해 둔 에오스 기록도 다시 환산', () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = AppStore(await SharedPreferences.getInstance());
+      final g = maple()..charWorlds['단풍이'] = 'eos';
+      store.games.add(g);
+      store.commit();
+      store.toggleChore(g, g.chores[1]); // 하드 윌 12억
+      final old = g.eosRate;
+      g.setMesoPrices(2000, 1000);
+      store.rescaleEosIncome(g, old, g.eosRate);
+      store.commit();
+      expect(g.eosRateLabel, '0.500');
+      expect(store.marks.values.single.income, 600000000);
+      final back = Game.fromJson(g.toJson());
+      expect((back.mainMesoPrice, back.eosMesoPrice, back.eosRate), (2000, 1000, 0.5));
+    });
+
+    test('예전 기본 ×0.55로 적힌 에오스 기록은 메포 시세 기본값으로 한 번 맞춘다', () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = AppStore(await SharedPreferences.getInstance());
+      final g = maple()..charWorlds['단풍이'] = 'eos';
+      store.games.add(g);
+      store.marks['done:x'] = DoneMark(
+          id: 'done:x', gameId: g.id, choreId: g.chores[1].id, at: DateTime.now(), week: g.weekKey(DateTime.now()), income: 660000000);
+      store.commit();
+      expect(store.marks['done:x']!.income, 613060179);
+      expect(g.mainMesoPrice, defaultMainMesoPrice);
+      store.commit(); // 두 번 해도 그대로
+      expect(store.marks['done:x']!.income, 613060179);
     });
 
     test('넥슨 캐릭터 월드가 에오스면 자동 지정, 직접 끈 건 유지, 체크 수익은 환산값', () async {
@@ -195,8 +226,8 @@ void main() {
       expect(g.isEos('단풍이'), isTrue);
 
       store.toggleChore(g, g.chores[1]);
-      expect(g.weekIncome[g.weekKey(DateTime.now())], 660000000);
-      expect(store.marks.values.single.income, 660000000);
+      expect(g.weekIncome[g.weekKey(DateTime.now())], 613060179);
+      expect(store.marks.values.single.income, 613060179);
 
       g.charWorlds['단풍이'] = 'main';
       store.commit();

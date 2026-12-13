@@ -109,8 +109,15 @@ class _WeekPanel extends StatelessWidget {
             style: const TextStyle(fontSize: 12.5, color: muted),
           ),
           if (boss.any((c) => g.isEos(c.charName)))
-            Text('에오스 결정석은 ×${g.eosRate}로 본캐 월드 메소로 환산해 합산했어요',
-                style: const TextStyle(fontSize: 12, color: muted)),
+            InkWell(
+              onTap: () => editMesoPrices(context, g, (f) {
+                f();
+                g.recomputeCrystals(DateTime.now());
+                StoreScope.read(context).commit();
+              }),
+              child: Text('에오스 결정석은 ×${g.eosRateLabel}로 본캐 월드 메소로 환산 (메포 시세 바꾸기 ✎)',
+                  style: const TextStyle(fontSize: 12, color: muted, decoration: TextDecoration.underline)),
+            ),
           if (monthly.isNotEmpty) ...[
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 10),
@@ -223,7 +230,7 @@ List<Widget> _weeklyPanels(BuildContext context, Game g) {
         icon: Icons.task_alt,
         accent: _weekColor,
         subtitle: g.isEos(e.key)
-            ? '에오스 캐릭터 (결정석 ×${g.eosRate} → 본캐 메소) · 잡으면 눌러서 체크'
+            ? '에오스 캐릭터 (결정석 ×${g.eosRateLabel} → 본캐 메소) · 잡으면 눌러서 체크'
             : '잡으면 눌러서 체크 · 오른쪽 "변경"으로 보스 바꾸기',
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           CountBadge('${e.value.where((c) => g.isChoreDone(c, now)).length}/${e.value.length}'),

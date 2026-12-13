@@ -111,7 +111,7 @@ class _BossPickerScreenState extends State<BossPickerScreen> {
                         children: [
                           Text(
                               eos
-                                  ? '${_char ?? '캐릭터 미지정'} · 에오스 → 본캐 월드 환산 (×${g.eosRate})'
+                                  ? '${_char ?? '캐릭터 미지정'} · 에오스 → 본캐 월드 환산 (×${g.eosRateLabel})'
                                   : '${_char ?? '캐릭터 미지정'} · 주간 결정석',
                               style: const TextStyle(fontSize: 12.5, color: Color(0xFFA9ADB8), fontWeight: FontWeight.w600)),
                           const SizedBox(height: 4),
@@ -159,8 +159,8 @@ class _BossPickerScreenState extends State<BossPickerScreen> {
                       if (eos)
                         TextButton(
                           style: TextButton.styleFrom(foregroundColor: const Color(0xFFE8B86A)),
-                          onPressed: () => _editRate(context, g, change),
-                          child: Text('×${g.eosRate}'),
+                          onPressed: () => editMesoPrices(context, g, change),
+                          child: Text('×${g.eosRateLabel}'),
                         ),
                       Switch(
                         value: eos,
@@ -284,37 +284,6 @@ class _BossPickerScreenState extends State<BossPickerScreen> {
     );
   }
 
-  /// 에오스 환산 비율 바꾸기 (게임 전체 공통)
-  Future<void> _editRate(BuildContext context, Game g, void Function(void Function()) change) async {
-    final ctrl = TextEditingController(text: '${g.eosRate}');
-    final v = await showDialog<double>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('에오스 환산 비율'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('에오스 결정석 1메소를 메포로 바꿔 본캐 월드로 넘기면 실제로 받는 메소 비율이에요.',
-                style: TextStyle(color: Ui.subtext, height: 1.45)),
-            const SizedBox(height: 10),
-            TextField(
-              controller: ctrl,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: '비율 (예: 0.55)'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(d), child: const Text('취소')),
-          FilledButton(onPressed: () => Navigator.pop(d, double.tryParse(ctrl.text.trim())), child: const Text('저장')),
-        ],
-      ),
-    );
-    ctrl.dispose();
-    if (v != null && v > 0 && v <= 2) change(() => g.eosRate = v);
-  }
 
   Future<void> _addChar(BuildContext context) async {
     final ctrl = TextEditingController();
@@ -515,4 +484,63 @@ class _Pill extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// 에오스 환산: 메포 시세(본캐 월드·에오스)를 넣으면 비율을 계산 (게임 전체 공통)
+Future<void> editMesoPrices(BuildContext context, Game g, void Function(void Function()) change) async {
+  final main = TextEditingController(text: '${g.mainMesoPrice ?? defaultMainMesoPrice}');
+  final eos = TextEditingController(text: '${g.eosMesoPrice ?? defaultEosMesoPrice}');
+  int? n(TextEditingController c) => int.tryParse(c.text.replaceAll(RegExp(r'[^0-9]'), ''));
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => StatefulBuilder(
+      builder: (d, setD) {
+        final m = n(main), e = n(eos);
+        final rate = m != null && e != null && m > 0 ? e / m : null;
+        return AlertDialog(
+          title: const Text('메포 시세로 에오스 환산'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('에오스 결정석 메소를 메포로 팔아 본캐 월드 메소로 사는 비율이에요. 1억 메소당 원 시세를 넣어 주세요.',
+                  style: TextStyle(color: Ui.subtext, height: 1.45)),
+              const SizedBox(height: 10),
+              TextField(
+                controller: main,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: '본캐 월드 메포 시세 (예: 스카니아)', suffixText: '원 / 1억'),
+                onChanged: (_) => setD(() {}),
+              ),
+              TextField(
+                controller: eos,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: '에오스 메포 시세 (수수료 뗀 값)', suffixText: '원 / 1억'),
+                onChanged: (_) => setD(() {}),
+              ),
+              const SizedBox(height: 10),
+              Text(rate == null ? '숫자를 넣어 주세요' : '환산 비율 ×${rate.toStringAsFixed(3)}  (에오스 10억 → 본캐 ${(10 * rate).toStringAsFixed(2)}억)',
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d), child: const Text('취소')),
+            FilledButton(onPressed: rate == null || rate > 2 ? null : () => Navigator.pop(d, true), child: const Text('저장')),
+          ],
+        );
+      },
+    ),
+  );
+  final m = n(main), e = n(eos);
+  main.dispose();
+  eos.dispose();
+  if (ok == true && m != null && e != null && m > 0 && context.mounted) {
+    final store = StoreScope.read(context);
+    final old = g.eosRate;
+    change(() {
+      g.setMesoPrices(m, e);
+      store.rescaleEosIncome(g, old, g.eosRate);
+    });
+  }
 }

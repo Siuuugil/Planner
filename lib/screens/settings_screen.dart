@@ -495,6 +495,9 @@ class _MyVoicePanel extends StatefulWidget {
 
 class _MyVoicePanelState extends State<_MyVoicePanel> {
   late final _url = TextEditingController(text: widget.mv.url);
+  late final _vsUrl = TextEditingController(text: widget.mv.vsUrl);
+  late final _vsKey = TextEditingController(text: widget.mv.vsApiKey);
+  List<(String, String)>? _vsVoices;
   final _text = TextEditingController();
   String? _status;
   String _emotion = 'neutral';
@@ -505,12 +508,17 @@ class _MyVoicePanelState extends State<_MyVoicePanel> {
   @override
   void dispose() {
     _url.dispose();
+    _vsUrl.dispose();
+    _vsKey.dispose();
     _text.dispose();
     super.dispose();
   }
 
   Future<void> _run(String label, Future<String> Function() job) async {
-    widget.mv.url = _url.text;
+    widget.mv
+      ..url = _url.text
+      ..vsUrl = _vsUrl.text
+      ..vsApiKey = _vsKey.text;
     setState(() {
       _status = label;
       _busy = true;
@@ -523,6 +531,13 @@ class _MyVoicePanelState extends State<_MyVoicePanel> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// VoiceStudio 목소리 목록 불러오기
+  Future<String> _loadVsVoices() async {
+    final list = await widget.mv.vsVoices();
+    if (mounted) setState(() => _vsVoices = list);
+    return '목소리 ${list.length}개를 불러왔어요. 아래에서 골라 주세요';
   }
 
   /// 입력한 문장을 그대로 내 목소리로 읽기 (AI 없이, 업로드 없이 이 PC에서 바로)
@@ -558,10 +573,69 @@ class _MyVoicePanelState extends State<_MyVoicePanel> {
             value: mv.enabled,
             onChanged: (v) => setState(() => mv.enabled = v),
           ),
-          TextField(
-            controller: _url,
-            decoration: const InputDecoration(labelText: '음성 서버 주소 (보통 그대로)'),
+          const SizedBox(height: 4),
+          const Text('엔진', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: 'server', label: Text('내 음성 서버')),
+              ButtonSegment(value: 'voicestudio', label: Text('VoiceStudio')),
+            ],
+            selected: {mv.engine},
+            onSelectionChanged: (v) => setState(() {
+              mv.engine = v.first;
+              _status = null;
+            }),
           ),
+          const SizedBox(height: 8),
+          if (!mv.isVoiceStudio)
+            TextField(
+              controller: _url,
+              decoration: const InputDecoration(labelText: '음성 서버 주소 (보통 그대로)'),
+            )
+          else ...[
+            Text(
+              'VoiceStudio 앱(github.com/VoiceStudio-Labs/VoiceStudio)을 이 PC에 설치하고 켜 두면, 앱의 로컬 API로 읽어요. '
+              'VoiceStudio에서 목소리를 복제해 두고 아래에서 고르세요. 감정 말투는 VoiceStudio엔 없어서 한 목소리로 읽어요.',
+              style: TextStyle(color: Ui.subtext, fontSize: 12.5, height: 1.5),
+            ),
+            TextField(
+              controller: _vsUrl,
+              decoration: const InputDecoration(labelText: 'VoiceStudio 주소 (보통 그대로)'),
+            ),
+            TextField(
+              controller: _vsKey,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'API 키 (VoiceStudio에서 정했을 때만, 이 PC에만 저장)'),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _vsVoices == null
+                      ? Text('목소리: ${mv.vsVoice}', style: const TextStyle(fontSize: 14))
+                      : DropdownButton<String>(
+                          isExpanded: true,
+                          value: _vsVoices!.any((v) => v.$1 == mv.vsVoice) ? mv.vsVoice : null,
+                          hint: const Text('목소리 고르기'),
+                          underline: const SizedBox(),
+                          dropdownColor: Ui.card,
+                          style: TextStyle(fontSize: 15, color: Ui.text),
+                          items: [
+                            for (final v in _vsVoices!)
+                              DropdownMenuItem(value: v.$1, child: Text(v.$2, overflow: TextOverflow.ellipsis)),
+                          ],
+                          onChanged: (v) => setState(() => mv.vsVoice = v ?? 'default'),
+                        ),
+                ),
+                TextButton(
+                  onPressed: _busy ? null : () => _run('목소리 불러오는 중…', _loadVsVoices),
+                  child: const Text('목소리 불러오기'),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 10),
           Align(
             alignment: Alignment.centerLeft,
@@ -581,6 +655,7 @@ class _MyVoicePanelState extends State<_MyVoicePanel> {
           const SizedBox(height: 8),
           Row(
             children: [
+              if (!mv.isVoiceStudio)
               DropdownButton<String>(
                 value: _emotion,
                 underline: const SizedBox(),

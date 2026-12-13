@@ -112,6 +112,37 @@ void main() {
         throwsA(isA<MyVoiceException>().having((e) => e.message, 'message', contains('비어'))));
   });
 
+  test('VoiceStudio 엔진: ElevenLabs 호환 API로 목소리 목록·읽기, 키는 xi-api-key로', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final reqs = <http.Request>[];
+    final mv = MyVoice(prefs, client: MockClient((req) async {
+      reqs.add(req);
+      if (req.url.path == '/elevenlabs/v1/voices') {
+        return http.Response.bytes(
+            utf8.encode(jsonEncode({
+              'voices': [
+                {'voice_id': 'default', 'name': '기본'},
+                {'voice_id': 'v1', 'name': '내 목소리'},
+              ]
+            })),
+            200);
+      }
+      return http.Response.bytes(Uint8List.fromList([9, 9]), 200, headers: {'content-type': 'audio/mpeg'});
+    }));
+    mv
+      ..engine = 'voicestudio'
+      ..vsApiKey = 'k123'
+      ..vsVoice = 'v1';
+    expect(await mv.health(), contains('지금: 내 목소리'));
+    final clip = await mv.speak('안녕', 'happy');
+    final last = reqs.last;
+    expect(last.url.toString(), 'http://127.0.0.1:3900/elevenlabs/v1/text-to-speech/v1?output_format=mp3_44100_128');
+    expect(last.headers['xi-api-key'], 'k123');
+    expect(jsonDecode(last.body), {'text': '안녕', 'language_code': 'ko'});
+    expect((clip.ext, clip.bytes.length), ('mp3', 2));
+  });
+
   testWidgets('설정: 직접 쓴 문장을 고른 감정으로 음성 서버에 그대로 보낸다', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows; // '내 목소리'는 PC 화면에만 나옴
     addTearDown(() => debugDefaultTargetPlatformOverride = null);

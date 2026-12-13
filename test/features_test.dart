@@ -82,4 +82,13 @@ void main() {
     expect(title, '11/23 (월) · 일정 1 · 할 일 1');
     expect(body, '15:00  회의\n📜 보고서');
   });
+
+  test('메이플 게임 자동 생성은 모든 기기에서 같은 id (중복 방지)', () async {
+    SharedPreferences.setMockInitialValues({});
+    final a = AppStore(await SharedPreferences.getInstance());
+    SharedPreferences.setMockInitialValues({});
+    final b = AppStore(await SharedPreferences.getInstance());
+    expect(a.mapleGame().id, b.mapleGame().id);
+    expect(a.mapleGame().id, AppStore.mapleGameId);
+  });
 }

@@ -697,12 +697,15 @@ class AppStore extends ChangeNotifier {
   }
 
   /// '메이플'이 들어간 게임 (없으면 만들어서 추가)
+  static const mapleGameId = 'maple-game';
+
   Game mapleGame() {
     for (final g in games) {
       if (g.name.contains('메이플')) return g;
     }
+    // 모든 기기가 같은 id로 만들어야 동기화 전에 PC·폰이 각자 만들어도 하나로 합쳐진다 (예전엔 기기마다 따로 생겨 중복됐음)
     final g = Game(
-      id: newId(),
+      id: mapleGameId,
       name: '메이플스토리',
       colorValue: 0xFFF39B1E,
       resetHour: 0,

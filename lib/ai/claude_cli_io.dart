@@ -41,6 +41,8 @@ class ClaudeCli {
   }
 
   static Future<(int, String, String)> _run(String exe, List<String> args, {String? stdin, Duration? timeout}) async {
+    // 설정에 저장된 경로가 지워졌거나 옮겨졌으면 PATH의 claude로 (예전 폴더를 지우면 생김)
+    if ((exe.contains('\\') || exe.contains('/')) && !File(exe).existsSync()) exe = 'claude';
     final dir = await Directory.systemTemp.createTemp('myplanner_ai_');
     try {
       final Process p;

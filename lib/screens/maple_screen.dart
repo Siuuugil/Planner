@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../data/store_scope.dart';
@@ -257,7 +258,8 @@ class _NoCharacter extends StatelessWidget {
 }
 
 /// 캐릭터 카드 (여러 개면 좌우로 넘김)
-class _CharacterPager extends StatelessWidget {
+/// 캐릭터 카드 넘기기: 손가락·마우스 드래그, 좌우 화살표(PC), 아래 점 누르기
+class _CharacterPager extends StatefulWidget {
   const _CharacterPager({required this.chars, required this.index, required this.onChanged});
 
   final List<MapleCharacter> chars;
@@ -265,32 +267,90 @@ class _CharacterPager extends StatelessWidget {
   final ValueChanged<int> onChanged;
 
   @override
+  State<_CharacterPager> createState() => _CharacterPagerState();
+}
+
+class _CharacterPagerState extends State<_CharacterPager> {
+  late final _ctrl = PageController(initialPage: widget.index, viewportFraction: 0.92);
+
+  @override
+  void didUpdateWidget(covariant _CharacterPager old) {
+    super.didUpdateWidget(old);
+    // 캐릭터를 지우거나 바깥에서 번호가 바뀌면 그 자리로
+    if (_ctrl.hasClients && (_ctrl.page?.round() ?? widget.index) != widget.index) {
+      _ctrl.jumpToPage(widget.index);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _go(int i) {
+    if (i < 0 || i >= widget.chars.length) return;
+    _ctrl.animateToPage(i, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final chars = widget.chars, index = widget.index;
+    final many = chars.length > 1;
     return Column(
       children: [
         SizedBox(
           height: 132,
-          child: PageView.builder(
-            controller: PageController(initialPage: index, viewportFraction: chars.length > 1 ? 0.92 : 1),
-            itemCount: chars.length,
-            onPageChanged: onChanged,
-            itemBuilder: (_, i) => _CharacterCard(chars[i]),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              ScrollConfiguration(
+                // PC: 마우스·트랙패드로 끌어도 넘어가게 (Flutter 데스크톱 기본은 터치만)
+                behavior: ScrollConfiguration.of(context).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+                child: PageView.builder(
+                  controller: _ctrl,
+                  padEnds: !many,
+                  itemCount: chars.length,
+                  onPageChanged: widget.onChanged,
+                  itemBuilder: (_, i) => _CharacterCard(chars[i]),
+                ),
+              ),
+              if (many && index > 0)
+                Positioned(
+                  left: 0,
+                  child: _Arrow(icon: Icons.chevron_left, tooltip: '이전 캐릭터', onTap: () => _go(index - 1)),
+                ),
+              if (many && index < chars.length - 1)
+                Positioned(
+                  right: 0,
+                  child: _Arrow(icon: Icons.chevron_right, tooltip: '다음 캐릭터', onTap: () => _go(index + 1)),
+                ),
+            ],
           ),
         ),
-        if (chars.length > 1)
+        if (many)
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 for (var i = 0; i < chars.length; i++)
-                  Container(
-                    width: i == index ? 16 : 6,
-                    height: 6,
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    decoration: BoxDecoration(
-                      color: i == index ? Ui.text : Ui.ring,
-                      borderRadius: BorderRadius.circular(3),
+                  Tooltip(
+                    message: chars[i].name,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: () => _go(i),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
+                        child: Container(
+                          width: i == index ? 16 : 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: i == index ? Ui.text : Ui.ring,
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
               ],
@@ -300,6 +360,22 @@ class _CharacterPager extends StatelessWidget {
       ],
     );
   }
+}
+
+class _Arrow extends StatelessWidget {
+  const _Arrow({required this.icon, required this.tooltip, required this.onTap});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Ui.card.withValues(alpha: 0.85),
+        shape: const CircleBorder(),
+        elevation: 2,
+        child: IconButton(visualDensity: VisualDensity.compact, tooltip: tooltip, icon: Icon(icon), onPressed: onTap),
+      );
 }
 
 class _CharacterCard extends StatelessWidget {

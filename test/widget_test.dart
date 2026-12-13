@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game_planner/data/app_store.dart';
 import 'package:game_planner/main.dart';
+import 'package:flutter/gestures.dart';
 import 'package:game_planner/models/game.dart';
+import 'package:game_planner/models/maple_character.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -116,5 +118,27 @@ void main() {
     await tester.pump();
     expect(find.textContaining('PC 마을 대기'), findsOneWidget);
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('메이플 캐릭터 넘기기: 화살표·점·마우스 끌기', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await initializeDateFormatting('ko_KR');
+    final store = await AppStore.open();
+    store.characters
+      ..add(MapleCharacter(id: 'a', name: '첫째캐', ocid: 'o1', level: 280))
+      ..add(MapleCharacter(id: 'b', name: '둘째캐', ocid: 'o2', level: 270));
+    store.commit();
+    await tester.pumpWidget(MyPlannerApp(store: store));
+    await tester.tap(find.text('메이플').last);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('이전 캐릭터'), findsNothing);
+    await tester.tap(find.byTooltip('다음 캐릭터'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('이전 캐릭터'), findsOneWidget);
+    expect(find.byTooltip('다음 캐릭터'), findsNothing);
+    // 마우스로 끌어서 다시 첫째로
+    await tester.drag(find.text('둘째캐'), const Offset(500, 0), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('다음 캐릭터'), findsOneWidget);
   });
 }

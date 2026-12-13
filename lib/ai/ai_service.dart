@@ -275,7 +275,7 @@ AiNote parseChat(Map<String, dynamic> json, String message, DateTime now) => AiN
       createdAt: now,
       emotion: voiceEmotions.contains(json['emotion']) ? json['emotion'] as String : 'neutral',
       actions: [
-        for (final a in (json['actions'] as List? ?? []))
+        for (final a in (json['actions'] is List ? json['actions'] as List : const []))
           if (a is Map && _actionTypes.contains(a['type'])) a.cast<String, dynamic>(),
       ],
     );
@@ -497,7 +497,7 @@ class AiService extends ChangeNotifier {
       try {
         final json = await _ask('폰·웹 대화', _chatPromptFor(req.title, excludeId: req.id), model: chatModel);
         final ans = parseChat(json, req.title, req.createdAt);
-        _remember(json);
+        _rememberSafe(json);
         await _saveAnswer(AiNote(
             id: req.id, type: 'chat', title: req.title, body: ans.body, createdAt: req.createdAt,
             actions: ans.actions, emotion: ans.emotion, by: me));
@@ -533,12 +533,24 @@ class AiService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 기억 저장이 실패해도 답은 꼭 저장되게
+  void _rememberSafe(Map<String, dynamic> json) {
+    try {
+      _remember(json);
+    } catch (e) {
+      debugPrint('대화 기억 저장 실패: $e');
+    }
+  }
+
   void _remember(Map<String, dynamic> json) {
     if (!remember) return;
     final known = memories.map((m) => m.title.trim()).toSet();
     final now = DateTime.now();
     var i = 0;
-    for (final r in (json['remember'] as List? ?? [])) {
+    final raw = json['remember'];
+    // 모델이 목록 대신 문장 하나로 주기도 한다
+    final items = raw is List ? raw : (raw is String ? [raw] : const []);
+    for (final r in items) {
       final t = '$r'.trim();
       if (t.isEmpty || t.length > 120 || known.contains(t)) continue;
       known.add(t);
@@ -629,7 +641,7 @@ class AiService extends ChangeNotifier {
     final now = DateTime.now();
     final json = await _ask('대화', _chatPromptFor(message), model: chatModel);
     final note = parseChat(json, message, now);
-    _remember(json);
+    _rememberSafe(json);
     unawaited(_saveAnswer(note));
     return note;
   }

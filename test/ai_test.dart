@@ -366,4 +366,20 @@ void main() {
     await ai.chat('또');
     expect(prompts.last, isNot(contains('[기억] (예전')));
   });
+
+  test('대화: remember가 문장 하나·이상한 값이어도, actions가 목록이 아니어도 답은 저장된다', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final store = AppStore(prefs);
+    var answer = <String, dynamic>{'reply': '좋아', 'remember': '아침형 인간', 'actions': '없음'};
+    final ai = AiService(store, prefs, supportedOverride: false, askOverride: (_) async => answer);
+    final n = await ai.chat('나 아침형이야');
+    expect(n.body, '좋아');
+    expect(n.actions, isEmpty);
+    expect(store.notes.where((x) => x.type == 'chat').single.body, '좋아');
+    expect(ai.memories.single.title, '아침형 인간');
+    answer = {'reply': '응', 'remember': 42};
+    await ai.chat('또');
+    expect(store.notes.where((x) => x.type == 'chat').length, 2);
+  });
 }

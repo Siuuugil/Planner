@@ -99,6 +99,9 @@ class _ChatScreenState extends State<ChatScreen> {
       await ai.chat(text);
     } on ClaudeCliException catch (e) {
       if (mounted) setState(() => _error = e.message);
+    } catch (e) {
+      // 예상 못 한 오류도 말풍선만 사라지지 않게 화면에 보여 준다
+      if (mounted) setState(() => _error = '답을 처리하다 오류가 났어요: $e');
     } finally {
       if (mounted) setState(() => _pending = null);
       _toBottom();

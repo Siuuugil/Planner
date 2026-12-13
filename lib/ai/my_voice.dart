@@ -46,9 +46,14 @@ class MyVoice {
 
   /// VoiceStudio 목소리 목록 [(id, 이름)]
   Future<List<(String, String)>> vsVoices() async {
-    final res = await _http
-        .get(Uri.parse('$vsUrl/elevenlabs/v1/voices'), headers: _vsHeaders)
-        .timeout(const Duration(seconds: 5));
+    final http.Response res;
+    try {
+      res = await _http
+          .get(Uri.parse('$vsUrl/elevenlabs/v1/voices'), headers: _vsHeaders)
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {
+      throw MyVoiceException('VoiceStudio에 연결하지 못했어요 ($vsUrl). 앱이 켜져 있고 음성 서버가 준비됐는지, 주소의 포트가 맞는지 확인해 주세요');
+    }
     if (res.statusCode == 401 || res.statusCode == 403) throw MyVoiceException('VoiceStudio API 키를 확인해 주세요');
     if (res.statusCode != 200) throw MyVoiceException('VoiceStudio 응답 ${res.statusCode}');
     final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;

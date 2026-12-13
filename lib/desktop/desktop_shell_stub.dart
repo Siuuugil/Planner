@@ -11,6 +11,13 @@ class DesktopShell extends ChangeNotifier {
   bool get startVoiceServer => false;
   set startVoiceServer(bool v) {}
   Future<void> setAutoStart(bool v) async {}
+  int? get latestBuild => null;
+  int? get currentBuild => null;
+  bool get hasUpdate => false;
+  bool get updating => false;
+  String? get updateStatus => null;
+  Future<void> checkUpdate({bool announce = false}) async {}
+  Future<void> installUpdate() async {}
 }
 
 class DesktopScope extends InheritedNotifier<DesktopShell> {

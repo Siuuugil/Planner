@@ -1,10 +1,17 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:launch_at_startup/launch_at_startup.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
+
+import '../config.dart';
+import '../data/capture.dart' show captureMessenger;
+import 'update_info.dart';
 
 /// Windows PC 앱: 창을 닫아도 트레이(작업 표시줄 오른쪽 아래)에서 계속 실행,
 /// 윈도우 시작 시 자동 실행 (창 없이 트레이로).
@@ -44,11 +51,95 @@ class DesktopShell extends ChangeNotifier with TrayListener, WindowListener {
     // 레지스트리 시작 프로그램에 '--minimized' 로 등록 (켜질 때 창 없이 트레이로)
     launchAtStartup.setup(appName: 'MyPlanner', appPath: Platform.resolvedExecutable, args: ['--minimized']);
     _autoStart = await launchAtStartup.isEnabled();
+    // 자동 실행에 등록된 경로를 지금 실행한 exe로 다시 써 둔다 (다른 폴더의 예전 앱이 켜지지 않게)
+    if (_autoStart) await launchAtStartup.enable();
     if (voiceServerAvailable && startVoiceServer) await _launchVoiceServer();
+    _startUpdateChecks();
     // 처음 한 번은 자동 실행을 켜 둔다 (설정에서 끌 수 있음)
     if (!(_prefs.getBool('auto_start_asked') ?? false)) {
       _prefs.setBool('auto_start_asked', true);
       await setAutoStart(true);
+    }
+  }
+
+  // ---------------------------------------------------------------- 자동 업데이트
+
+  /// GitHub 최신 빌드 번호 (모르면 null)
+  int? latestBuild;
+  String? _zipUrl;
+  bool updating = false;
+  String? updateStatus;
+  Timer? _updateTimer;
+
+  int? get currentBuild => int.tryParse(buildId);
+  bool get hasUpdate => latestBuild != null && currentBuild != null && latestBuild! > currentBuild!;
+
+  void _startUpdateChecks() {
+    if (currentBuild == null) return; // 개발판(dev)은 안 함
+    Timer(const Duration(seconds: 15), () => checkUpdate(announce: true));
+    _updateTimer = Timer.periodic(const Duration(hours: 6), (_) => checkUpdate(announce: true));
+  }
+
+  /// 최신 빌드 확인. [announce]면 새 버전이 있을 때 화면 아래에 알림
+  Future<void> checkUpdate({bool announce = false}) async {
+    try {
+      final res = await http
+          .get(Uri.parse('https://api.github.com/repos/Siuuugil/planner/releases/tags/latest'),
+              headers: {'Accept': 'application/vnd.github+json'})
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) throw Exception('GitHub 응답 ${res.statusCode}');
+      final info = parseLatestRelease(jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>);
+      if (info == null) throw Exception('릴리스 정보를 못 읽었어요');
+      final wasNew = hasUpdate;
+      latestBuild = info.build;
+      _zipUrl = info.zipUrl;
+      updateStatus = hasUpdate ? '새 버전 #$latestBuild 이 있어요' : '최신 버전이에요 (#$currentBuild)';
+      notifyListeners();
+      if (announce && hasUpdate && !wasNew) {
+        captureMessenger.currentState?.showSnackBar(SnackBar(
+          content: Text('마이플래너 새 버전 #$latestBuild (지금 #$currentBuild)'),
+          duration: const Duration(seconds: 20),
+          action: SnackBarAction(label: '업데이트', onPressed: installUpdate),
+        ));
+      }
+    } catch (e) {
+      updateStatus = '업데이트 확인 실패: $e';
+      notifyListeners();
+    }
+  }
+
+  /// 새 zip을 받아 지금 폴더에 덮어쓰고 다시 켠다 (앱은 잠깐 꺼짐)
+  Future<void> installUpdate() async {
+    if (updating) return;
+    if (_zipUrl == null) await checkUpdate();
+    final url = _zipUrl;
+    if (url == null || !hasUpdate) return;
+    updating = true;
+    updateStatus = '새 버전 받는 중…';
+    notifyListeners();
+    try {
+      final res = await http.get(Uri.parse(url)).timeout(const Duration(minutes: 5));
+      if (res.statusCode != 200 || res.bodyBytes.length < 1000000) throw Exception('다운로드 실패 (${res.statusCode})');
+      final tmp = Directory.systemTemp.path;
+      final zip = '$tmp\\myplanner_update.zip';
+      await File(zip).writeAsBytes(res.bodyBytes);
+      final exe = Platform.resolvedExecutable;
+      final script = updateScript(
+          pid: pid, zip: zip, appDir: File(exe).parent.path, exe: exe, log: '$tmp\\myplanner_update.log');
+      final ps1 = File('$tmp\\myplanner_update.ps1');
+      // PowerShell 5.1이 한글 경로를 읽게 UTF-8 BOM
+      await ps1.writeAsBytes([0xEF, 0xBB, 0xBF, ...utf8.encode(script)]);
+      await Process.start('powershell',
+          ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ps1.path],
+          mode: ProcessStartMode.detached);
+      updateStatus = '설치하려고 잠깐 꺼졌다 켜져요…';
+      notifyListeners();
+      await _quit();
+      exit(0);
+    } catch (e) {
+      updating = false;
+      updateStatus = '업데이트 실패: $e';
+      notifyListeners();
     }
   }
 
@@ -121,6 +212,7 @@ class DesktopShell extends ChangeNotifier with TrayListener, WindowListener {
   }
 
   Future<void> _quit() async {
+    _updateTimer?.cancel();
     await trayManager.destroy();
     await windowManager.setPreventClose(false);
     await windowManager.destroy();

@@ -38,6 +38,17 @@ class SettingsScreen extends StatelessWidget {
               title: 'PC 앱',
               child: Column(
                 children: withDividers([
+                  ListTile(
+                    leading: Icon(d.hasUpdate ? Icons.system_update : Icons.verified_outlined,
+                        color: d.hasUpdate ? Ui.accent : Ui.subtext),
+                    title: Text(d.hasUpdate ? '새 버전 #${d.latestBuild} (지금 #${d.currentBuild})' : '앱 업데이트'),
+                    subtitle: Text(d.updateStatus ?? '켤 때와 6시간마다 새 버전을 확인해요. 업데이트하면 이 폴더에 덮어쓰고 다시 켜져요'),
+                    trailing: d.updating
+                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                        : d.hasUpdate
+                            ? FilledButton(onPressed: d.installUpdate, child: const Text('업데이트'))
+                            : TextButton(onPressed: () => d.checkUpdate(), child: const Text('확인')),
+                  ),
                   SwitchListTile(
                     title: const Text('창을 닫아도 트레이에서 계속 실행'),
                     subtitle: const Text('X를 누르면 작업 표시줄 오른쪽 아래 아이콘으로 숨어요. '

@@ -6,6 +6,7 @@ import '../maple/maple_service.dart';
 import '../models/game.dart';
 import '../models/maple_character.dart';
 import '../ui/kit.dart';
+import '../widgets/app_chrome.dart';
 import '../widgets/game_widgets.dart';
 import '../widgets/maple_widgets.dart';
 import 'ai_screen.dart';
@@ -15,9 +16,9 @@ import 'game_detail_screen.dart';
 import 'settings_screen.dart';
 import 'symbol_event_sections.dart';
 
-enum _Tab { chores, crystal, growth, goals }
+enum _Tab { chores, crystal, goals, growth }
 
-/// 메이플 탭: 캐릭터 카드 + [숙제 | 결정석 | 성장 | 목표]
+/// A안 메이플: 캐릭터 칩 → 결정석 카드(퀘스트 판) → [숙제 | 보스 | 목표 | 성장]
 class MapleScreen extends StatefulWidget {
   const MapleScreen({super.key});
 
@@ -37,59 +38,74 @@ class _MapleScreenState extends State<MapleScreen> {
     if (_charIndex >= chars.length) _charIndex = 0;
     final char = chars.isEmpty ? null : chars[_charIndex];
 
-    return AppScaffold(
-      title: '메이플',
-      actions: [
-        IconButton(
-          tooltip: 'AI 메이플 코치',
-          icon: Icon(Icons.auto_awesome, color: Ui.purple),
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AiScreen())),
-        ),
-        if (maple != null && chars.isNotEmpty)
-          IconButton(
-            tooltip: '캐릭터 추가',
-            icon: const Icon(Icons.person_add_alt),
-            onPressed: maple.hasKey ? () => showCharacterSearch(context, maple) : () => _openSettings(context),
-          ),
-        if (char != null)
-          IconButton(
-            tooltip: '${char.name} 삭제',
-            icon: const Icon(Icons.person_remove_alt_1_outlined),
-            onPressed: () => confirmDeleteCharacter(context, char),
-          ),
-      ],
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 96),
-        children: [
-          if (chars.isEmpty)
-            _NoCharacter(maple: maple, openSettings: () => _openSettings(context))
-          else
-            _CharacterPager(
-              chars: chars,
-              index: _charIndex,
-              onChanged: (i) => setState(() => _charIndex = i),
-            ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-            child: SegmentedButton<_Tab>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: _Tab.chores, label: Text('숙제')),
-                ButtonSegment(value: _Tab.crystal, label: Text('결정석')),
-                ButtonSegment(value: _Tab.growth, label: Text('성장')),
-                ButtonSegment(value: _Tab.goals, label: Text('목표')),
+    final worlds = {for (final c in chars) c.world}.where((w) => w.isNotEmpty).join(' · ');
+    final g = store.crystalGame() ?? store.findMapleGame();
+
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: 16),
+              children: [
+                ScreenHeader(
+                  over: worlds.isEmpty ? null : worlds,
+                  title: '메이플',
+                  actions: [
+                    IconButton(
+                      tooltip: 'AI 메이플 코치',
+                      icon: Icon(Icons.auto_awesome_outlined, color: Ui.purple),
+                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AiScreen())),
+                    ),
+                    if (char != null)
+                      IconButton(
+                        tooltip: '캐릭터 정보',
+                        icon: const Icon(Icons.person_outline),
+                        onPressed: () => Navigator.push(
+                            context, MaterialPageRoute(builder: (_) => CharacterScreen(characterId: char.id))),
+                      ),
+                  ],
+                ),
+                if (chars.isEmpty)
+                  _NoCharacter(maple: maple, openSettings: () => _openSettings(context))
+                else
+                  _CharacterChips(
+                    chars: chars,
+                    index: _charIndex,
+                    onChanged: (i) => setState(() => _charIndex = i),
+                    onAdd: maple == null
+                        ? null
+                        : maple.hasKey
+                            ? () => showCharacterSearch(context, maple)
+                            : () => _openSettings(context),
+                  ),
+                if (g != null) CrystalHeroCard(g),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  child: SegTabs<_Tab>(
+                    items: const [
+                      (_Tab.chores, '숙제'),
+                      (_Tab.crystal, '보스'),
+                      (_Tab.goals, '목표'),
+                      (_Tab.growth, '성장'),
+                    ],
+                    value: _tab,
+                    onChanged: (t) => setState(() => _tab = t),
+                  ),
+                ),
+                ...switch (_tab) {
+                  _Tab.chores => _chores(context),
+                  _Tab.crystal => _crystal(context),
+                  _Tab.growth => _growth(char),
+                  _Tab.goals => _goals(context, char),
+                },
               ],
-              selected: {_tab},
-              onSelectionChanged: (s) => setState(() => _tab = s.first),
             ),
           ),
-          ...switch (_tab) {
-            _Tab.chores => _chores(context),
-            _Tab.crystal => _crystal(context),
-            _Tab.growth => _growth(char),
-            _Tab.goals => _goals(context, char),
-          },
-        ],
+        ),
       ),
     );
   }
@@ -191,7 +207,7 @@ class _MapleScreenState extends State<MapleScreen> {
         ),
       ];
     }
-    return [CrystalBody(g)];
+    return [CrystalBody(g, summary: false)];
   }
 
   List<Widget> _growth(MapleCharacter? c) {
@@ -257,198 +273,86 @@ class _NoCharacter extends StatelessWidget {
   }
 }
 
-/// 캐릭터 카드 (여러 개면 좌우로 넘김)
-/// 캐릭터 카드 넘기기: 손가락·마우스 드래그, 좌우 화살표(PC), 아래 점 누르기
-class _CharacterPager extends StatefulWidget {
-  const _CharacterPager({required this.chars, required this.index, required this.onChanged});
+/// 캐릭터 칩 가로줄 (아바타 칸은 quest 바탕) + 맨 끝 "캐릭터 추가". 길게 누르면 삭제
+class _CharacterChips extends StatelessWidget {
+  const _CharacterChips({required this.chars, required this.index, required this.onChanged, this.onAdd});
 
   final List<MapleCharacter> chars;
   final int index;
   final ValueChanged<int> onChanged;
-
-  @override
-  State<_CharacterPager> createState() => _CharacterPagerState();
-}
-
-class _CharacterPagerState extends State<_CharacterPager> {
-  late final _ctrl = PageController(initialPage: widget.index, viewportFraction: 0.92);
-
-  @override
-  void didUpdateWidget(covariant _CharacterPager old) {
-    super.didUpdateWidget(old);
-    // 캐릭터를 지우거나 바깥에서 번호가 바뀌면 그 자리로
-    if (_ctrl.hasClients && (_ctrl.page?.round() ?? widget.index) != widget.index) {
-      _ctrl.jumpToPage(widget.index);
-    }
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  void _go(int i) {
-    if (i < 0 || i >= widget.chars.length) return;
-    _ctrl.animateToPage(i, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final chars = widget.chars, index = widget.index;
-    final many = chars.length > 1;
-    return Column(
-      children: [
-        SizedBox(
-          height: 132,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              ScrollConfiguration(
-                // PC: 마우스·트랙패드로 끌어도 넘어가게 (Flutter 데스크톱 기본은 터치만)
-                behavior: ScrollConfiguration.of(context).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
-                child: PageView.builder(
-                  controller: _ctrl,
-                  padEnds: !many,
-                  itemCount: chars.length,
-                  onPageChanged: widget.onChanged,
-                  itemBuilder: (_, i) => _CharacterCard(chars[i]),
-                ),
-              ),
-              if (many && index > 0)
-                Positioned(
-                  left: 0,
-                  child: _Arrow(icon: Icons.chevron_left, tooltip: '이전 캐릭터', onTap: () => _go(index - 1)),
-                ),
-              if (many && index < chars.length - 1)
-                Positioned(
-                  right: 0,
-                  child: _Arrow(icon: Icons.chevron_right, tooltip: '다음 캐릭터', onTap: () => _go(index + 1)),
-                ),
-            ],
-          ),
-        ),
-        if (many)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (var i = 0; i < chars.length; i++)
-                  Tooltip(
-                    message: chars[i].name,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(6),
-                      onTap: () => _go(i),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
-                        child: Container(
-                          width: i == index ? 16 : 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: i == index ? Ui.text : Ui.ring,
-                            borderRadius: BorderRadius.circular(3),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        const SizedBox(height: 8),
-      ],
-    );
-  }
-}
-
-class _Arrow extends StatelessWidget {
-  const _Arrow({required this.icon, required this.tooltip, required this.onTap});
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Material(
-        color: Ui.card.withValues(alpha: 0.85),
-        shape: const CircleBorder(),
-        elevation: 2,
-        child: IconButton(visualDensity: VisualDensity.compact, tooltip: tooltip, icon: Icon(icon), onPressed: onTap),
-      );
-}
-
-class _CharacterCard extends StatelessWidget {
-  const _CharacterCard(this.c);
-
-  final MapleCharacter c;
+  final VoidCallback? onAdd;
 
   @override
   Widget build(BuildContext context) {
     final maple = MapleScope.of(context);
-    final busy = maple?.busy.contains(c.id) ?? false;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      child: Material(
-        color: Ui.card,
-        borderRadius: BorderRadius.circular(18),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => CharacterScreen(characterId: c.id)),
-          ),
-          onLongPress: () => confirmDeleteCharacter(context, c),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
-            child: Row(
-              children: [
-                Container(
-                  decoration: BoxDecoration(color: Ui.field, borderRadius: BorderRadius.circular(14)),
-                  child: NexonImage(c.image, size: 96),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Ui.title(19)),
-                      Text('${c.job} · ${c.world}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12.5, color: Ui.subtext)),
-                      const SizedBox(height: 8),
-                      Text.rich(
-                        TextSpan(children: [
-                          TextSpan(text: 'Lv.${c.level} '),
-                          TextSpan(
-                            text: '${c.expRate.toStringAsFixed(2)}%',
-                            style: TextStyle(color: Ui.accent, fontSize: 13),
-                          ),
-                        ]),
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 4),
-                      GaugeBar(value: c.expRate / 100, height: 6),
-                      if (c.combatPower != null) ...[
-                        const SizedBox(height: 4),
-                        Text('전투력 ${koreanNumber(c.combatPower!)}',
-                            style: TextStyle(fontSize: 12.5, color: Ui.subtext)),
-                      ],
-                    ],
+    return SizedBox(
+      height: 64,
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          children: [
+            for (final (i, c) in chars.indexed)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Material(
+                  color: Ui.card,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(color: i == index ? Ui.text : Ui.line, width: i == index ? 1.5 : 1),
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => onChanged(i),
+                    onLongPress: () => confirmDeleteCharacter(context, c),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
+                      child: Row(children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(color: Ui.quest, borderRadius: BorderRadius.circular(12)),
+                          clipBehavior: Clip.antiAlias,
+                          child: NexonImage(c.image, size: 40),
+                        ),
+                        const SizedBox(width: 10),
+                        Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(c.name, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
+                            Text('Lv.${c.level} · ${c.world}',
+                                style: TextStyle(fontSize: 12, color: Ui.subtext, fontFeatures: Ui.tabular)),
+                          ],
+                        ),
+                        if (maple?.busy.contains(c.id) ?? false) ...[
+                          const SizedBox(width: 8),
+                          const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                        ],
+                      ]),
+                    ),
                   ),
                 ),
-                IconButton(
-                  tooltip: '갱신',
-                  onPressed: busy || maple == null ? null : () => runNexon(context, () => maple.refresh(c)),
-                  icon: busy
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                      : Icon(Icons.refresh, color: Ui.subtext),
+              ),
+            if (onAdd != null)
+              Material(
+                color: Ui.field,
+                borderRadius: BorderRadius.circular(16),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: onAdd,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(children: [
+                      Icon(Icons.person_add_alt, size: 18, color: Ui.subtext),
+                      const SizedBox(width: 6),
+                      Text('캐릭터 추가', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Ui.subtext)),
+                    ]),
+                  ),
                 ),
-              ],
-            ),
-          ),
+              ),
+          ],
         ),
       ),
     );

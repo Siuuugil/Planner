@@ -40,13 +40,21 @@ class ChoreTile extends StatelessWidget {
     final done = game.isChoreDone(chore, DateTime.now());
     if (chore.isBoss) {
       // 보스 수확: 아이콘 + 1인당 수익, 오른쪽 체크
+      // A안 보스 줄: 보스 사진 44 + 이름(난이도) + 금액(maple 금색) + 파티 시간 + 금색 체크
       return ListTile(
-        contentPadding: const EdgeInsets.fromLTRB(16, 2, 4, 2),
-        leading: BossIcon(chore.title, size: 42, dim: done),
+        contentPadding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+        minVerticalPadding: 8,
+        leading: BossIcon(chore.title, size: 44, dim: done),
         title: Text(
           chore.title,
-          style: done ? TextStyle(decoration: TextDecoration.lineThrough, color: Ui.subtext) : null,
+          style: TextStyle(
+            fontSize: 15.5,
+            fontWeight: FontWeight.w600,
+            decoration: done ? TextDecoration.lineThrough : null,
+            color: done ? Ui.subtext : Ui.text,
+          ),
         ),
+        subtitleTextStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Ui.maple, fontFeatures: Ui.tabular),
         subtitle: Text([
           ?partyLabel(store, chore),
           if (game.isEos(chore.charName))

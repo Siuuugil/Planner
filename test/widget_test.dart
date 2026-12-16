@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game_planner/data/app_store.dart';
 import 'package:game_planner/main.dart';
-import 'package:flutter/gestures.dart';
 import 'package:game_planner/models/game.dart';
 import 'package:game_planner/models/maple_character.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -73,7 +72,7 @@ void main() {
     await tester.tap(find.text('메이플').last);
     await tester.pumpAndSettle();
     expect(find.text('일일 숙제'), findsOneWidget);
-    await tester.tap(find.text('결정석'));
+    await tester.tap(find.text('보스'));
     await tester.pumpAndSettle();
     expect(find.text('보스 선택하기'), findsOneWidget);
   });
@@ -123,25 +122,24 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('메이플 캐릭터 넘기기: 화살표·점·마우스 끌기', (tester) async {
+  testWidgets('메이플 캐릭터 칩: 눌러서 바꾸기, 끝에 캐릭터 추가', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await initializeDateFormatting('ko_KR');
     final store = await AppStore.open();
     store.characters
-      ..add(MapleCharacter(id: 'a', name: '첫째캐', ocid: 'o1', level: 280))
-      ..add(MapleCharacter(id: 'b', name: '둘째캐', ocid: 'o2', level: 270));
+      ..add(MapleCharacter(id: 'a', name: '첫째캐', ocid: 'o1', level: 280, world: '스카니아'))
+      ..add(MapleCharacter(id: 'b', name: '둘째캐', ocid: 'o2', level: 270, world: '에오스'));
     store.commit();
     await tester.pumpWidget(MyPlannerApp(store: store));
     await tester.tap(find.text('메이플').last);
     await tester.pumpAndSettle();
-    expect(find.byTooltip('이전 캐릭터'), findsNothing);
-    await tester.tap(find.byTooltip('다음 캐릭터'));
+    expect(find.text('스카니아 · 에오스'), findsOneWidget);
+    expect(find.text('첫째캐'), findsOneWidget);
+    expect(find.text('둘째캐'), findsOneWidget);
+    await tester.tap(find.text('둘째캐'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('이전 캐릭터'), findsOneWidget);
-    expect(find.byTooltip('다음 캐릭터'), findsNothing);
-    // 마우스로 끌어서 다시 첫째로
-    await tester.drag(find.text('둘째캐'), const Offset(500, 0), kind: PointerDeviceKind.mouse);
+    await tester.tap(find.text('성장'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('다음 캐릭터'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

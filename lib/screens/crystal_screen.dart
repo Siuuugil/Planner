@@ -39,102 +39,109 @@ const _weekColor = Color(0xFFE8833A);
 const _monthColor = Color(0xFF7C3AED);
 const _historyColor = Color(0xFF4F8EDC);
 
-/// 맨 위 요약: 이번 주(주간 보스) 수익 + 월간 보스는 따로 한 줄
-class _WeekPanel extends StatelessWidget {
-  const _WeekPanel(this.g, this.now);
+/// 결정석 카드 (A안 퀘스트 판): 이번 주 결정석(캐릭터 전체) 큰 금액 / 예상, 금색 게이지,
+/// 작은 칸 3개(남은 보스 · 판매 한도 N/12 · 1순위 목표까지 남은 주), 오른쪽 위 초기화 시각. 월간 보스는 한 줄 따로
+class CrystalHeroCard extends StatelessWidget {
+  const CrystalHeroCard(this.g, {super.key});
 
   final Game g;
-  final DateTime now;
 
   @override
   Widget build(BuildContext context) {
+    final now = DateTime.now();
     final boss = g.chores.where((c) => c.isBoss && !g.isMonthly(c)).toList();
     final monthly = g.chores.where(g.isMonthly).toList();
     final expected = boss.fold<int>(0, (a, c) => a + g.bossIncome(c));
     final earned = boss.where((c) => g.isChoreDone(c, now)).fold<int>(0, (a, c) => a + g.bossIncome(c));
-    final start = g.periodStart(ChorePeriod.weekly, now);
-    final reset = DateTime(start.year, start.month, start.day + 7, g.resetHour);
-    final left = reset.difference(now);
     final mExpected = monthly.fold<int>(0, (a, c) => a + g.bossIncome(c));
     final mEarned = monthly.where((c) => g.isChoreDone(c, now)).fold<int>(0, (a, c) => a + g.bossIncome(c));
-
+    final left = boss.where((c) => !g.isChoreDone(c, now)).length;
+    // 판매 한도: 캐릭터마다 12개, 가장 많이 고른 캐릭터 기준
+    final perChar = <String, int>{};
+    for (final c in boss) {
+      perChar[c.charName ?? ''] = (perChar[c.charName ?? ''] ?? 0) + 1;
+    }
+    final most = perChar.values.fold<int>(0, (a, v) => v > a ? v : a);
+    // 1순위 메소 목표까지 남은 주
+    final weekly = g.chores
+        .where((c) => c.isBoss)
+        .fold<int>(0, (a, c) => a + (g.isMonthly(c) ? g.bossIncome(c) * 12 ~/ 52 : g.bossIncome(c)));
+    final goal = g.crystalGoals.where((x) => !x.achieved).firstOrNull;
+    final weeks = goal == null || weekly <= 0 ? null : ((goal.target - goal.current) / weekly).ceil();
     final rate = expected == 0 ? 0.0 : earned / expected;
-    const muted = Color(0xFFA9ADB8);
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF23262F), Color(0xFF14161C)],
-        ),
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 16, offset: Offset(0, 6))],
-      ),
+    final miniBg = Ui.questLine.withValues(alpha: 0.6);
+    return QuestCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text('이번 주 결정석 · 주간 보스',
-                    style: TextStyle(fontSize: 13, color: muted, fontWeight: FontWeight.w600)),
-              ),
-              Text(
-                '초기화까지 ${left.inDays}일 ${left.inHours % 24}시간',
-                style: const TextStyle(fontSize: 12, color: muted),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(koreanNumber(earned),
-              style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: -0.8, color: Colors.white)),
-          Text('예상 ${koreanNumber(expected)} 메소 · ${(rate * 100).toStringAsFixed(0)}%',
-              style: const TextStyle(fontSize: 13.5, color: Color(0xFFE8B86A))),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: rate.clamp(0, 1),
-              minHeight: 8,
-              color: const Color(0xFFE8B86A),
-              backgroundColor: const Color(0xFF3A3E4A),
+          Row(children: [
+            const Expanded(
+              child: Text('이번 주 결정석 · 캐릭터 전체',
+                  style: TextStyle(fontSize: 13, color: Ui.questSub, fontWeight: FontWeight.w600)),
             ),
+            Text('${weekdayNames[g.weeklyResetWeekday - 1]} ${g.resetHour}시 초기화',
+                style: const TextStyle(fontSize: 12, color: Ui.questSub)),
+          ]),
+          const SizedBox(height: 6),
+          Text.rich(
+            TextSpan(children: [
+              TextSpan(
+                  text: koreanNumber(earned),
+                  style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: -1.0)),
+              TextSpan(
+                  text: '  / 예상 ${koreanNumber(expected)}',
+                  style: const TextStyle(fontSize: 14, color: Ui.questSub, fontWeight: FontWeight.w500)),
+            ]),
+            style: const TextStyle(color: Ui.questText, fontFeatures: Ui.tabular),
           ),
-          const SizedBox(height: 10),
-          Text(
-            '보스 ${boss.where((c) => g.isChoreDone(c, now)).length}/${boss.length} 처치 · '
-            '${weekdayNames[g.weeklyResetWeekday - 1]}요일 ${g.resetHour}시 초기화',
-            style: const TextStyle(fontSize: 12.5, color: muted),
-          ),
+          const SizedBox(height: 12),
+          QuestGauge(value: rate),
+          const SizedBox(height: 12),
+          Row(children: [
+            MiniStat(value: '$left', label: '남은 보스', bg: miniBg, fg: Ui.questText, sub: Ui.questSub),
+            const SizedBox(width: 8),
+            MiniStat(
+                value: '$most/$weeklyCrystalLimit',
+                label: '판매 한도',
+                bg: miniBg,
+                fg: most > weeklyCrystalLimit ? const Color(0xFFFF7B72) : Ui.questText,
+                sub: Ui.questSub),
+            const SizedBox(width: 8),
+            MiniStat(
+                value: weeks == null ? '—' : '$weeks주',
+                label: goal == null ? '1순위 목표 없음' : '1순위 ${goal.title}',
+                bg: miniBg,
+                fg: Ui.questGold,
+                sub: Ui.questSub),
+          ]),
           if (boss.any((c) => g.isEos(c.charName)))
-            InkWell(
-              onTap: () => editMesoPrices(context, g, (f) {
-                f();
-                g.recomputeCrystals(DateTime.now());
-                StoreScope.read(context).commit();
-              }),
-              child: Text('에오스 결정석은 ×${g.eosRateLabel}로 본캐 월드 메소로 환산 (메포 시세 바꾸기 ✎)',
-                  style: const TextStyle(fontSize: 12, color: muted, decoration: TextDecoration.underline)),
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: InkWell(
+                onTap: () => editMesoPrices(context, g, (f) {
+                  f();
+                  g.recomputeCrystals(DateTime.now());
+                  StoreScope.read(context).commit();
+                }),
+                child: Text('에오스 결정석은 ×${g.eosRateLabel}로 본캐 메소 환산 · 메포 시세 바꾸기 ✎',
+                    style: const TextStyle(fontSize: 12, color: Ui.questSub, decoration: TextDecoration.underline)),
+              ),
             ),
           if (monthly.isNotEmpty) ...[
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 10),
-              child: Divider(height: 1, color: Color(0xFF3A3E4A)),
-            ),
-            Row(
-              children: [
-                const Icon(Icons.nightlight_round, size: 16, color: Color(0xFFC4B5FD)),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text('${monthStartLabel(g, now)} 월간 보스 (따로 계산)',
-                      style: const TextStyle(fontSize: 12.5, color: muted)),
-                ),
-                Text('${koreanNumber(mEarned)} / ${koreanNumber(mExpected)}',
-                    style: const TextStyle(fontSize: 13.5, color: Color(0xFFC4B5FD), fontWeight: FontWeight.w700)),
-              ],
-            ),
+            const SizedBox(height: 10),
+            Container(height: 1, color: Ui.questLine),
+            const SizedBox(height: 10),
+            Row(children: [
+              const Icon(Icons.nightlight_round, size: 16, color: Ui.questViolet),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text('${monthStartLabel(g, now)} 월간 보스 (따로 계산)',
+                    style: const TextStyle(fontSize: 12.5, color: Ui.questSub)),
+              ),
+              Text('${koreanNumber(mEarned)} / ${koreanNumber(mExpected)}',
+                  style: const TextStyle(
+                      fontSize: 13.5, color: Ui.questViolet, fontWeight: FontWeight.w700, fontFeatures: Ui.tabular)),
+            ]),
           ],
         ],
       ),
@@ -767,9 +774,12 @@ class _PriceScreen extends StatelessWidget {
 
 /// 메이플 탭의 결정석 내용: 요약 → 버튼(보스 고르기·가격표) → 이번 주 보스 → 월간 보스 → 기록
 class CrystalBody extends StatelessWidget {
-  const CrystalBody(this.g, {super.key});
+  const CrystalBody(this.g, {super.key, this.summary = true});
 
   final Game g;
+
+  /// 맨 위 결정석 카드까지 보여 줄지 (메이플 탭은 위에 따로 있어서 false)
+  final bool summary;
 
   @override
   Widget build(BuildContext context) {
@@ -777,7 +787,7 @@ class CrystalBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _WeekPanel(g, now),
+        if (summary) CrystalHeroCard(g),
         _ActionRow(g),
         ..._weeklyPanels(context, g),
         _MonthlyPanel(g, now),

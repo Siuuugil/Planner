@@ -71,50 +71,56 @@ class _InfoPanel extends StatelessWidget {
   final MapleCharacter c;
   final bool busy;
 
+  /// A안 캐릭터 카드: quest 바탕에 그림·이름·직업·레벨·경험치·전투력
   @override
   Widget build(BuildContext context) {
-    return AppSection(
-      title: '캐릭터 정보',
-      accent: Ui.green,
-      trailing: busy
-          ? Padding(
-              padding: EdgeInsets.only(right: 8),
-              child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Ui.subtext)),
-            )
-          : null,
-      padding: const EdgeInsets.all(12),
+    return QuestCard(
+      padding: const EdgeInsets.all(16),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Ui.accentSoft, Ui.bg],
-              ),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Ui.text, width: 2),
-            ),
-            child: NexonImage(c.image, size: 110),
+            width: 104,
+            height: 104,
+            decoration: BoxDecoration(color: Ui.questLine, borderRadius: BorderRadius.circular(18)),
+            clipBehavior: Clip.antiAlias,
+            child: NexonImage(c.image, size: 104),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(c.name, style: const TextStyle(fontSize: 22)),
-                Text('Lv.${c.level}  ${c.job}', style: TextStyle(fontSize: 16, color: Ui.accent)),
-                Text([c.world, if (c.guild != null && c.guild!.isNotEmpty) '길드 ${c.guild}'].join(' · '),
-                    style: TextStyle(color: Ui.subtext, fontSize: 13)),
+                Row(children: [
+                  Expanded(
+                    child: Text(c.name,
+                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+                  ),
+                  if (busy)
+                    const SizedBox(
+                        width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Ui.questSub)),
+                ]),
+                Text([c.job, c.world, if (c.guild != null && c.guild!.isNotEmpty) '길드 ${c.guild}'].join(' · '),
+                    style: const TextStyle(color: Ui.questSub, fontSize: 13)),
                 const SizedBox(height: 8),
-                GaugeBar(value: c.expRate / 100, label: 'EXP ${c.expRate.toStringAsFixed(3)}%'),
+                Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: 'Lv.${c.level} '),
+                    TextSpan(
+                        text: '${c.expRate.toStringAsFixed(2)}%',
+                        style: const TextStyle(color: Ui.questGold, fontSize: 14)),
+                  ]),
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, fontFeatures: Ui.tabular),
+                ),
                 const SizedBox(height: 6),
-                if (c.combatPower != null)
-                  Text('⚔️ 전투력 ${koreanNumber(c.combatPower!)}', style: const TextStyle(fontSize: 16)),
-                if (c.updatedAt != null)
-                  Text('갱신 ${DateFormat('M/d HH:mm').format(c.updatedAt!)}',
-                      style: TextStyle(color: Ui.subtext, fontSize: 12)),
+                QuestGauge(value: c.expRate / 100, height: 6),
+                const SizedBox(height: 6),
+                Text(
+                  [
+                    if (c.combatPower != null) '전투력 ${koreanNumber(c.combatPower!)}',
+                    if (c.updatedAt != null) '갱신 ${DateFormat('M/d HH:mm').format(c.updatedAt!)}',
+                  ].join(' · '),
+                  style: const TextStyle(color: Ui.questSub, fontSize: 12.5, fontFeatures: Ui.tabular),
+                ),
               ],
             ),
           ),
@@ -378,6 +384,20 @@ class _EquipPanelState extends State<_EquipPanel> {
                   child: Column(
                     children: [
                       EquipGrid(items: items, characterImage: c.image),
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 12, alignment: WrapAlignment.center, children: [
+                        for (final g in const ['레전드리', '유니크', '에픽', '레어'])
+                          Row(mainAxisSize: MainAxisSize.min, children: [
+                            Container(
+                              width: 10,
+                              height: 10,
+                              decoration: BoxDecoration(
+                                  border: Border.all(color: _gradeColor(g), width: 2), borderRadius: BorderRadius.circular(3)),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(g, style: TextStyle(fontSize: 12, color: Ui.subtext)),
+                          ]),
+                      ]),
                       if (c.gear.isNotEmpty) _SpecUpCheck(specUpAdvice(c.gear)),
                       if (presets.length > 1) ...[
                         const SizedBox(height: 10),
@@ -483,11 +503,8 @@ class EquipGrid extends StatelessWidget {
                 width: cell * 3 + gap * 2,
                 height: cell * 4 + gap * 3,
                 child: Container(
-                  decoration: BoxDecoration(
-                    color: Ui.soft,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Ui.line, width: 1.5),
-                  ),
+                  decoration: BoxDecoration(color: Ui.quest, borderRadius: BorderRadius.circular(14)),
+                  clipBehavior: Clip.antiAlias,
                   child: Center(child: NexonImage(characterImage, size: cell * 3)),
                 ),
               ),
@@ -529,8 +546,8 @@ class _EquipCell extends StatelessWidget {
     final star = int.tryParse('${i?['starforce'] ?? 0}') ?? 0;
     final box = Container(
       decoration: BoxDecoration(
-        color: Ui.field,
-        borderRadius: BorderRadius.circular(6),
+        color: Ui.soft,
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: i == null ? Ui.line : _gradeColor(i['potential_option_grade'] as String?), width: 2),
       ),
       child: i == null
@@ -672,8 +689,11 @@ class CharacterGrowthSection extends StatelessWidget {
   final MapleCharacter c;
 
   @override
-  Widget build(BuildContext context) =>
-      _GrowthPanel(c, maple: MapleScope.of(context)!, run: (f) => runNexon(context, f));
+  Widget build(BuildContext context) {
+    final maple = MapleScope.of(context);
+    if (maple == null) return const SizedBox.shrink();
+    return _GrowthPanel(c, maple: maple, run: (f) => runNexon(context, f));
+  }
 }
 
 /// 메이플 탭에서 쓰는 캐릭터 연결 목표 섹션
@@ -694,7 +714,8 @@ class CharacterGearSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final maple = MapleScope.of(context)!;
+    final maple = MapleScope.of(context);
+    if (maple == null) return const SizedBox.shrink();
     Future<void> run(Future<void> Function() f) => runNexon(context, f);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

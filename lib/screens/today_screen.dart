@@ -3,8 +3,6 @@ import 'package:intl/intl.dart';
 
 import '../data/store_scope.dart';
 import '../data/app_store.dart';
-import '../data/capture.dart';
-import '../models/ai_note.dart';
 import '../models/game.dart';
 import '../models/schedule.dart';
 import '../models/task.dart';
@@ -12,251 +10,61 @@ import '../ui/kit.dart';
 import '../widgets/maple_widgets.dart';
 import '../widgets/schedule_widgets.dart';
 import '../widgets/task_widgets.dart';
-import 'account_screen.dart';
+import '../widgets/app_chrome.dart';
 import 'ai_screen.dart';
-import 'capture_screen.dart';
-import 'stats_screen.dart';
-import 'voice_add.dart';
-import 'settings_screen.dart';
 
-/// 홈: 오늘 할 일(일정·마감 할 일·숙제)을 한 목록으로 + 결정석·캐릭터 위젯
+/// A안 오늘: 제목("남은 일 N개") → '지금' 카드(다음 일정·하루 막대·작은 숫자 3칸) → 비서 한 줄 힌트
+/// → 오늘 타임라인 → 퀘스트 판(게임, 회사 모드면 숨김)
 class TodayScreen extends StatelessWidget {
-  const TodayScreen({super.key, this.onOpenMaple});
+  const TodayScreen({super.key, this.onOpenMaple, this.onGo});
 
   final VoidCallback? onOpenMaple;
+
+  /// 탭 이동 (0 오늘, 1 캘린더, 2 할 일, 3 메이플)
+  final ValueChanged<int>? onGo;
 
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final now = DateTime.now();
     final today = DateUtils.dateOnly(now);
+    final hide = store.hideGames;
 
-    final schedules = store.schedulesOn(now)
+    final schedules = store.schedulesOn(now).where((s) => !hide || s.gameId == null).toList()
       ..sort((a, b) => a.allDay == b.allDay ? a.start.compareTo(b.start) : (a.allDay ? -1 : 1));
     final dueTasks = store.tasks
         .where((t) => t.due != null && !DateUtils.dateOnly(t.due!).isAfter(today))
         .where((t) => !t.done || DateUtils.isSameDay(t.due, now))
         .toList()
       ..sort((a, b) => a.due!.compareTo(b.due!));
-    final choreGroups = <(Game, ChorePeriod, List<Chore>)>[
-      for (final g in store.games)
-        for (final p in ChorePeriod.values)
-          if (g.chores.any((c) => c.period == p && !c.isBoss))
-            (g, p, g.chores.where((c) => c.period == p && !c.isBoss).toList()),
-    ];
-
-    final hide = store.hideGames;
-    final lifeSchedules = schedules.where((s) => s.gameId == null).toList();
-    final gameSchedules = schedules.where((s) => s.gameId != null).toList();
-
-    // 일상·업무 목록: 할 것 먼저, 끝낸 것은 아래
-    final open = <Widget>[];
-    final done = <Widget>[];
-    for (final s in lifeSchedules) {
-      (s.done ? done : open).add(_ScheduleRow(s));
-    }
-    for (final t in dueTasks.where((t) => t.due!.isBefore(today))) {
-      open.add(_TaskRow(t));
-    }
-    for (final t in dueTasks.where((t) => !t.due!.isBefore(today))) {
-      (t.done ? done : open).add(_TaskRow(t));
-    }
-
-    // 게임 목록 (따로)
-    final gameOpen = <Widget>[];
-    final gameDone = <Widget>[];
-    var gameLeft = 0, gameFinished = 0;
-    for (final s in gameSchedules) {
-      (s.done ? gameDone : gameOpen).add(_ScheduleRow(s));
-      s.done ? gameFinished++ : gameLeft++;
-    }
-    for (final (g, p, list) in choreGroups) {
-      final left = list.where((c) => !g.isChoreDone(c, now)).length;
-      gameLeft += left;
-      gameFinished += list.length - left;
-      (left == 0 ? gameDone : gameOpen).add(_ChoreGroupRow(g, p, list));
-    }
-
-    final openCount = lifeSchedules.where((s) => !s.done).length + dueTasks.where((t) => !t.done).length;
-    final doneCount = lifeSchedules.where((s) => s.done).length + dueTasks.where((t) => t.done).length;
-    final total = openCount + doneCount;
-    final hasGame = gameOpen.isNotEmpty || gameDone.isNotEmpty;
-
-    final cg = store.crystalGame();
-    final boss = cg?.chores.where((c) => c.isBoss && !cg.isMonthly(c)).toList() ?? [];
-    final crystalExpected = boss.fold<int>(0, (a, c) => a + cg!.bossIncome(c));
-    final crystalDone = boss.where((c) => cg!.isChoreDone(c, now));
-    final crystalEarned = crystalDone.fold<int>(0, (a, c) => a + cg!.bossIncome(c));
-    final char = store.characters.isEmpty ? null : store.characters.first;
+    final openCount = schedules.where((s) => !s.done && s.gameId == null).length + dueTasks.where((t) => !t.done).length;
 
     return Scaffold(
-      floatingActionButton: FloatingActionButton(
-        heroTag: 'fab-today',
-        tooltip: '추가',
-        onPressed: () => _showAddMenu(context),
-        child: const Icon(Icons.add, size: 28),
-      ),
       body: SafeArea(
+        bottom: false,
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
             child: ListView(
-              padding: const EdgeInsets.only(bottom: 96),
+              padding: const EdgeInsets.only(bottom: 16),
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 8, 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(DateFormat('M월 d일 EEEE', 'ko_KR').format(now),
-                                style: TextStyle(fontSize: 14, color: Ui.subtext, fontWeight: FontWeight.w500)),
-                            const SizedBox(height: 4),
-                            Text.rich(
-                              TextSpan(children: [
-                                TextSpan(text: openCount == 0 && total > 0 ? '오늘 할 일 끝! ' : '오늘 할 일 '),
-                                if (openCount > 0)
-                                  TextSpan(text: '$openCount개', style: TextStyle(color: Ui.accent)),
-                              ]),
-                              style: Ui.title(26),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: '🎤 말로 추가 (예: 내일 3시 회의)',
-                        icon: const Icon(Icons.mic_none_rounded),
-                        onPressed: () => showVoiceAdd(context),
-                      ),
-                      IconButton(
-                        tooltip: '📥 수집함',
-                        icon: const Icon(Icons.move_to_inbox_outlined),
-                        onPressed: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const CaptureScreen()),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'AI 비서',
-                        icon: Icon(Icons.auto_awesome, color: Ui.accent),
-                        onPressed: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const AiScreen()),
-                        ),
-                      ),
-                      const SyncButton(),
-                      PopupMenuButton<String>(
-                        tooltip: '더 보기',
-                        icon: const Icon(Icons.more_vert),
-                        onSelected: (v) {
-                          switch (v) {
-                            case 'games':
-                              store.hideGames = !hide;
-                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                                content: Text(!hide ? '게임을 숨겼어요 (홈·캘린더·탭)' : '게임을 다시 보여줘요'),
-                                duration: const Duration(seconds: 2),
-                              ));
-                            case 'stats':
-                              Navigator.push(context, MaterialPageRoute(builder: (_) => const StatsScreen()));
-                            case 'settings':
-                              Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen()));
-                          }
-                        },
-                        itemBuilder: (_) => [
-                          PopupMenuItem(
-                            value: 'games',
-                            child: ListTile(
-                              leading: Icon(hide ? Icons.sports_esports_outlined : Icons.videogame_asset_off_outlined),
-                              title: Text(hide ? '게임 보이기' : '게임 숨기기 (회사 모드)'),
-                            ),
-                          ),
-                          const PopupMenuItem(
-                            value: 'stats',
-                            child: ListTile(leading: Icon(Icons.insights_outlined), title: Text('📊 통계')),
-                          ),
-                          const PopupMenuItem(
-                            value: 'settings',
-                            child: ListTile(leading: Icon(Icons.settings_outlined), title: Text('설정')),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                ScreenHeader(
+                  over: DateFormat('M월 d일 EEEE', 'ko_KR').format(now),
+                  title: openCount == 0 ? '오늘 할 일 끝!' : '남은 일',
+                  emphasis: openCount == 0 ? null : '$openCount개',
                 ),
-                if (total > 0)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-                    child: GaugeBar(
-                      value: doneCount / total,
-                      label: '$doneCount개 완료 · 일정 ${lifeSchedules.length} · 할 일 ${dueTasks.length}',
-                    ),
-                  ),
-                if (_nextBlock(store, now) case (final plan, final next))
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    child: StatCard(
-                      label: 'AI 오늘 계획 · 다음',
-                      value: next == null ? '계획 끝!' : '${next.start} ${next.title}',
-                      caption: next?.note.isNotEmpty == true ? next!.note : '${plan.blocks.length}개 일정 · 눌러서 전체 보기',
-                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AiScreen())),
-                    ),
-                  ),
+                _NowCard(now: now, schedules: schedules, dueTasks: dueTasks, onGo: onGo ?? (i) => onOpenMaple?.call()),
+                _AssistantHint(store: store),
                 AppSection(
-                  title: '일상 · 업무',
-                  child: open.isEmpty && done.isEmpty
-                      ? const EmptyHint('오늘은 비어 있어요. + 로 일정이나 할 일을 추가해 보세요.')
-                      : Column(children: [
-                          ...open,
-                          if (open.isEmpty) const EmptyHint('다 끝냈어요. 수고했어요!'),
-                          ...done.map((w) => Opacity(opacity: 0.45, child: w)),
-                        ]),
+                  title: '오늘',
+                  trailing: SectionLink('캘린더에서 보기', onTap: () => onGo?.call(1)),
+                  padding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
+                  child: schedules.isEmpty && dueTasks.isEmpty
+                      ? const EmptyHint('오늘은 비어 있어요. 아래 입력창에 "3시 회의"처럼 적어 보세요.')
+                      : TodayTimeline(now: now, schedules: schedules, tasks: dueTasks),
                 ),
-                if (!hide && hasGame)
-                  AppSection(
-                    title: '게임',
-                    accent: Ui.purple,
-                    trailing: CountBadge('$gameFinished/${gameLeft + gameFinished}'),
-                    child: Column(children: [
-                      ...gameOpen,
-                      ...gameDone.map((w) => Opacity(opacity: 0.45, child: w)),
-                    ]),
-                  ),
-                if (!hide && (boss.isNotEmpty || char != null))
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (boss.isNotEmpty)
-                          Expanded(
-                            child: StatCard(
-                              label: '이번 주 결정석',
-                              value: koreanNumber(crystalEarned),
-                              progress: crystalExpected == 0 ? 0 : crystalEarned / crystalExpected,
-                              color: Ui.blue,
-                              caption: '예상 ${koreanNumber(crystalExpected)} · 보스 ${crystalDone.length}/${boss.length}',
-                              onTap: onOpenMaple,
-                            ),
-                          ),
-                        if (boss.isNotEmpty && char != null) const SizedBox(width: 12),
-                        if (char != null)
-                          Expanded(
-                            child: StatCard(
-                              label: '${char.name} · ${char.job}',
-                              value: 'Lv.${char.level}',
-                              valueSuffix: '${char.expRate.toStringAsFixed(1)}%',
-                              progress: char.expRate / 100,
-                              caption: char.combatPower == null ? null : '전투력 ${koreanNumber(char.combatPower!)}',
-                              onTap: onOpenMaple,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
+                if (!hide) _QuestBoard(now: now, onTap: () => (onGo ?? (_) => onOpenMaple?.call())(3)),
               ],
             ),
           ),
@@ -264,51 +72,130 @@ class TodayScreen extends StatelessWidget {
       ),
     );
   }
+}
 
-  void _showAddMenu(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (sheet) => SafeArea(
+String _hm(DateTime t) => DateFormat('HH:mm').format(t);
+
+String _until(Duration d) {
+  final h = d.inHours, m = d.inMinutes % 60;
+  if (h == 0) return '$m분 뒤';
+  return m == 0 ? '$h시간 뒤' : '$h시간 $m분 뒤';
+}
+
+/// '지금' 카드: text 바탕(밝은 판은 검정, 어두운 판은 흰색)
+class _NowCard extends StatelessWidget {
+  const _NowCard({required this.now, required this.schedules, required this.dueTasks, required this.onGo});
+
+  final DateTime now;
+  final List<Schedule> schedules;
+  final List<Task> dueTasks;
+  final ValueChanged<int> onGo;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = StoreScope.of(context);
+    final fg = Ui.onText;
+    final sub = fg.withValues(alpha: 0.68);
+    final acc = Ui.onTextAccent;
+    final next = schedules.where((s) => !s.allDay && !s.done && s.start.isAfter(now)).firstOrNull;
+    final openTask = dueTasks.where((t) => !t.done).firstOrNull;
+
+    String overA, overB, big, bigSub, under;
+    String? bigTime;
+    if (next != null) {
+      overA = '다음 일정 · ';
+      overB = _until(next.start.difference(now));
+      bigTime = _hm(next.start);
+      big = next.title;
+      bigSub = '';
+      under = next.memo;
+    } else if (openTask != null) {
+      overA = '다음 일정 없음 · ';
+      overB = '지금 할 일';
+      big = openTask.title;
+      bigSub = '';
+      under = openTask.due!.isBefore(DateUtils.dateOnly(now))
+          ? '${DateFormat('M/d').format(openTask.due!)}까지였어요'
+          : '오늘까지';
+    } else {
+      overA = '남은 일정 없음';
+      overB = '';
+      big = '오늘은 여기까지';
+      bigSub = '';
+      final tmr = store.schedulesOn(now.add(const Duration(days: 1))).where((s) => !s.allDay).toList()
+        ..sort((a, b) => a.start.compareTo(b.start));
+      under = tmr.isEmpty ? '' : '내일 첫 일정 ${_hm(tmr.first.start)} ${tmr.first.title}';
+    }
+
+    final tomorrow = DateUtils.dateOnly(now).add(const Duration(days: 1));
+    final dueToday = dueTasks.where((t) => !t.done).length;
+    final dueTomorrow = store.tasks.where((t) => !t.done && t.due != null && DateUtils.isSameDay(t.due, tomorrow)).length;
+    int? bossLeft;
+    if (!store.hideGames) {
+      final g = store.crystalGame();
+      final boss = g?.chores.where((c) => c.isBoss && !g.isMonthly(c)).toList() ?? [];
+      if (boss.isNotEmpty) bossLeft = boss.where((c) => !g!.isChoreDone(c, now)).length;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+        decoration: BoxDecoration(color: Ui.text, borderRadius: BorderRadius.circular(24)),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ListTile(
-              leading: const Icon(Icons.event_outlined),
-              title: const Text('일정'),
-              subtitle: const Text('시간이 정해진 약속, 레이드 등'),
-              onTap: () {
-                Navigator.pop(sheet);
-                showScheduleEditor(context);
-              },
+            Text.rich(
+              TextSpan(children: [
+                TextSpan(text: overA),
+                TextSpan(text: overB, style: TextStyle(color: acc, fontWeight: FontWeight.w700)),
+              ]),
+              style: TextStyle(fontSize: 13, color: sub, fontWeight: FontWeight.w600),
             ),
-            ListTile(
-              leading: const Icon(Icons.check_circle_outline),
-              title: const Text('할 일'),
-              subtitle: const Text('업무나 개인 할 일 (마감일 선택)'),
-              onTap: () {
-                Navigator.pop(sheet);
-                showTaskEditor(context, TaskCategory.work);
-              },
+            const SizedBox(height: 4),
+            Text.rich(
+              TextSpan(children: [
+                if (bigTime != null)
+                  TextSpan(
+                      text: '$bigTime ',
+                      style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -0.9)),
+                TextSpan(text: big + bigSub),
+              ]),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: bigTime != null ? 22 : 24, fontWeight: FontWeight.w700, color: fg, fontFeatures: Ui.tabular),
             ),
-            ListTile(
-              leading: const Icon(Icons.mic_none_rounded),
-              title: const Text('🎤 말로 추가'),
-              subtitle: const Text('"내일 3시 회의" → 바로 일정으로 (확인 없이)'),
-              onTap: () {
-                Navigator.pop(sheet);
-                showVoiceAdd(context);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.move_to_inbox_outlined),
-              title: const Text('📥 수집'),
-              subtitle: const Text('생각·링크 한 줄 → PC 마을이 정리'),
-              onTap: () {
-                Navigator.pop(sheet);
-                showCaptureDialog(context, StoreScope.read(context));
-              },
-            ),
-            const SizedBox(height: 8),
+            if (under.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(under, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: sub)),
+              ),
+            const SizedBox(height: 14),
+            _DayBar(now: now, schedules: schedules),
+            const SizedBox(height: 14),
+            Row(children: [
+              MiniStat(
+                  value: '$dueToday', label: '오늘 마감', onTap: () => onGo(2), bg: fg.withValues(alpha: 0.1), fg: fg, sub: sub),
+              const SizedBox(width: 8),
+              MiniStat(
+                  value: '$dueTomorrow',
+                  label: '내일 마감',
+                  onTap: () => onGo(2),
+                  bg: fg.withValues(alpha: 0.1),
+                  fg: fg,
+                  sub: sub),
+              if (bossLeft != null) ...[
+                const SizedBox(width: 8),
+                MiniStat(
+                    value: '$bossLeft',
+                    label: '남은 보스',
+                    onTap: () => onGo(3),
+                    bg: fg.withValues(alpha: 0.1),
+                    fg: fg,
+                    sub: sub),
+              ],
+            ]),
           ],
         ),
       ),
@@ -316,214 +203,367 @@ class TodayScreen extends StatelessWidget {
   }
 }
 
-/// 왼쪽 시간/상태 + 제목·설명 + 오른쪽 체크 한 줄
-class _Row extends StatelessWidget {
-  const _Row({
-    required this.lead,
-    required this.title,
-    required this.subtitle,
-    required this.trailing,
-    this.leadColor,
-    this.subtitleColor,
-    this.strike = false,
-    this.onTap,
-  });
+/// 하루 막대: 8시~24시, 일정 칸(1시간으로 봄), 지난 부분은 옅게, 지금 세로선
+class _DayBar extends StatelessWidget {
+  const _DayBar({required this.now, required this.schedules});
 
-  final String lead;
-  final Color? leadColor;
-  final String title;
-  final String subtitle;
-  final Color? subtitleColor;
-  final Widget trailing;
-  final bool strike;
-  final VoidCallback? onTap;
+  final DateTime now;
+  final List<Schedule> schedules;
+
+  static const _from = 8 * 60, _to = 24 * 60;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 48,
-                child: Text(lead, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: leadColor ?? Ui.text)),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        decoration: strike ? TextDecoration.lineThrough : null,
+  Widget build(BuildContext context) {
+    final fg = Ui.onText;
+    double pos(int m) => ((m - _from) / (_to - _from)).clamp(0.0, 1.0);
+    final nowM = now.hour * 60 + now.minute;
+    return Column(
+      children: [
+        LayoutBuilder(builder: (context, box) {
+          final w = box.maxWidth;
+          return SizedBox(
+            height: 14,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: Container(
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      decoration: BoxDecoration(color: fg.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(3))),
+                ),
+                Positioned(
+                  left: 0,
+                  width: w * pos(nowM),
+                  top: 4,
+                  bottom: 4,
+                  child: Container(
+                      decoration: BoxDecoration(color: fg.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(3))),
+                ),
+                for (final s in schedules.where((s) => !s.allDay))
+                  if (s.start.hour * 60 + s.start.minute < _to && s.start.hour * 60 + s.start.minute + 60 > _from)
+                    Positioned(
+                      left: w * pos(s.start.hour * 60 + s.start.minute),
+                      width: (w * (pos(s.start.hour * 60 + s.start.minute + 60) - pos(s.start.hour * 60 + s.start.minute)))
+                          .clamp(4.0, w),
+                      top: 3,
+                      bottom: 3,
+                      child: Opacity(
+                        opacity: s.start.hour * 60 + s.start.minute + 60 < nowM ? 0.4 : 1,
+                        child: Container(
+                          decoration: BoxDecoration(
+                              color: s.gameId != null ? Ui.questViolet : fg, borderRadius: BorderRadius.circular(3)),
+                        ),
                       ),
                     ),
-                    Text(subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: subtitleColor ?? Ui.subtext)),
-                  ],
+                if (nowM >= _from && nowM <= _to)
+                  Positioned(
+                    left: w * pos(nowM) - 1,
+                    top: -2,
+                    bottom: -2,
+                    child: Container(width: 2, color: Ui.onTextAccent),
+                  ),
+              ],
+            ),
+          );
+        }),
+        const SizedBox(height: 4),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            for (final h in const ['8시', '12', '16', '20', '24시'])
+              Text(h, style: TextStyle(fontSize: 11, color: fg.withValues(alpha: 0.55), fontFeatures: Ui.tabular)),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// 비서 한 줄 힌트: 오늘 계획 첫 줄, 없으면 계획 짜기 권유. 누르면 비서
+class _AssistantHint extends StatelessWidget {
+  const _AssistantHint({required this.store});
+
+  final AppStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    final plan = store.notes.where((n) => n.type == 'plan' && n.date == todayKey()).firstOrNull;
+    final line = plan?.body.split('\n').firstWhere((l) => l.trim().isNotEmpty, orElse: () => '').trim() ?? '';
+    final text = line.isEmpty ? '오늘 할 일 순서를 같이 정해볼까요?' : line;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+      child: Material(
+        color: Ui.card,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AiScreen())),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(color: Ui.accentSoft, borderRadius: BorderRadius.circular(10)),
+                  child: Icon(Icons.auto_awesome, size: 17, color: Ui.accent),
                 ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(text, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, height: 1.45)),
+                      const SizedBox(height: 2),
+                      Text(plan == null ? '비서에게 오늘 계획 받기' : '비서의 오늘 계획 보기',
+                          style: TextStyle(fontSize: 12.5, color: Ui.subtext, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 오늘 타임라인 (캘린더 고른 날에도 씀): 시각 | 색 세로선 + 제목·보조 | 체크. 지금 위치에 accent 가로선
+class TodayTimeline extends StatelessWidget {
+  const TodayTimeline({super.key, required this.now, required this.schedules, required this.tasks, this.showNow = true});
+
+  final DateTime now;
+  final List<Schedule> schedules;
+  final List<Task> tasks;
+  final bool showNow;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = StoreScope.of(context);
+    final rows = <Widget>[];
+    var nowShown = !showNow;
+    Widget nowLine() => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
+          child: Row(children: [
+            Text(_hm(now),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Ui.accent, fontFeatures: Ui.tabular)),
+            const SizedBox(width: 6),
+            Container(width: 7, height: 7, decoration: BoxDecoration(color: Ui.accent, shape: BoxShape.circle)),
+            Expanded(child: Container(height: 2, color: Ui.accent)),
+          ]),
+        );
+    final allDay = schedules.where((s) => s.allDay).toList();
+    final timed = schedules.where((s) => !s.allDay).toList();
+    for (final s in allDay) {
+      rows.add(_TimelineRow.schedule(s, store, past: false));
+    }
+    for (final s in timed) {
+      if (!nowShown && s.start.isAfter(now)) {
+        rows.add(nowLine());
+        nowShown = true;
+      }
+      rows.add(_TimelineRow.schedule(s, store, past: s.start.add(const Duration(hours: 1)).isBefore(now)));
+    }
+    if (!nowShown && tasks.isNotEmpty) {
+      rows.add(nowLine());
+      nowShown = true;
+    }
+    for (final t in tasks) {
+      rows.add(_TimelineRow.task(t, store));
+    }
+    if (!nowShown) rows.add(nowLine());
+    return Column(children: rows);
+  }
+}
+
+class _TimelineRow extends StatelessWidget {
+  const _TimelineRow({
+    required this.time,
+    required this.title,
+    required this.sub,
+    required this.bar,
+    required this.done,
+    required this.onCheck,
+    required this.onTap,
+    this.tags = const [],
+    this.past = false,
+    this.timeColor,
+  });
+
+  factory _TimelineRow.schedule(Schedule s, AppStore store, {required bool past}) {
+    final game = store.gameById(s.gameId);
+    return _TimelineRow(
+      time: s.allDay ? '종일' : _hm(s.start),
+      title: s.title,
+      tags: [Tag(game != null ? '게임' : '일정', kind: game != null ? TagKind.game : TagKind.schedule)],
+      sub: [if (s.isRepeat) '🔁 ${s.repeat!.label(s.root.start)}', if (s.memo.isNotEmpty) s.memo].join(' · '),
+      bar: game != null ? Ui.purple : Ui.blue,
+      done: s.done,
+      past: past,
+      onCheck: (v) => store.setScheduleDone(s, v),
+      onTap: (ctx) => showScheduleEditor(ctx, existing: s),
+    );
+  }
+
+  factory _TimelineRow.task(Task t, AppStore store) {
+    final overdue = !t.done && t.due!.isBefore(DateUtils.dateOnly(DateTime.now()));
+    return _TimelineRow(
+      time: overdue ? '지남' : '오늘',
+      timeColor: overdue ? Ui.red : Ui.accent,
+      title: t.title,
+      tags: [Tag(t.category.label)],
+      sub: [
+        if (overdue) '${DateFormat('M/d').format(t.due!)}까지',
+        if (t.repeat != null) '반복',
+        if (t.steps.isNotEmpty) '단계 ${t.stepsDone}/${t.steps.length}',
+      ].join(' · '),
+      bar: Ui.line,
+      done: t.done,
+      onCheck: (v) => store.setTaskDone(t, v),
+      onTap: (ctx) => showTaskEditor(ctx, t.category, existing: t),
+    );
+  }
+
+  final String time;
+  final Color? timeColor;
+  final String title;
+  final List<Widget> tags;
+  final String sub;
+  final Color bar;
+  final bool done;
+  final bool past;
+  final ValueChanged<bool> onCheck;
+  final void Function(BuildContext) onTap;
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+        opacity: done || past ? 0.48 : 1,
+        child: InkWell(
+          onTap: () => onTap(context),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: 46,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text(time,
+                          style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: timeColor ?? Ui.text,
+                              fontFeatures: Ui.tabular)),
+                    ),
+                  ),
+                  Container(width: 3, margin: const EdgeInsets.only(right: 10), decoration: BoxDecoration(color: bar, borderRadius: BorderRadius.circular(2))),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.15,
+                              decoration: done ? TextDecoration.lineThrough : null,
+                            )),
+                        const SizedBox(height: 3),
+                        Row(children: [
+                          ...tags,
+                          if (sub.isNotEmpty) ...[
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(sub,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12.5, color: Ui.subtext)),
+                            ),
+                          ],
+                        ]),
+                      ],
+                    ),
+                  ),
+                  CheckCircle(value: done, onChanged: onCheck),
+                ],
               ),
-              trailing,
-            ],
+            ),
           ),
         ),
       );
 }
 
-class _ScheduleRow extends StatelessWidget {
-  const _ScheduleRow(this.s);
+/// 퀘스트 판: 일일·주간 숙제·보스 게이지 + 이번 주 결정석 (금색)
+class _QuestBoard extends StatelessWidget {
+  const _QuestBoard({required this.now, required this.onTap});
 
-  final Schedule s;
-
-  @override
-  Widget build(BuildContext context) {
-    final store = StoreScope.of(context);
-    final game = store.gameById(s.gameId);
-    return _Row(
-      lead: s.allDay ? '종일' : DateFormat('HH:mm').format(s.start),
-      title: s.title,
-      subtitle: [
-        if (game != null) '게임 · ${game.name}' else '일정',
-        if (s.isRepeat) '🔁 ${s.repeat!.label(s.root.start)}',
-        if (s.memo.isNotEmpty) s.memo,
-      ].join(' · '),
-      subtitleColor: game != null ? Ui.purple : Ui.subtext,
-      strike: s.done,
-      onTap: () => showScheduleEditor(context, existing: s),
-      trailing: CheckCircle(
-        value: s.done,
-        onChanged: (v) => store.setScheduleDone(s, v),
-      ),
-    );
-  }
-}
-
-class _TaskRow extends StatelessWidget {
-  const _TaskRow(this.t);
-
-  final Task t;
+  final DateTime now;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final overdue = !t.done && t.due!.isBefore(DateUtils.dateOnly(DateTime.now()));
-    return _Row(
-      lead: overdue ? '지남' : '오늘',
-      leadColor: overdue ? Ui.red : Ui.text,
-      title: t.title,
-      subtitle: [
-        t.category.label,
-        if (overdue) '${DateFormat('M/d').format(t.due!)}까지',
-        if (t.repeat != null) '반복',
-        if (t.steps.isNotEmpty) '단계 ${t.stepsDone}/${t.steps.length}',
-        if (t.memo.isNotEmpty) t.memo,
-      ].join(' · '),
-      strike: t.done,
-      onTap: () => showTaskEditor(context, t.category, existing: t),
-      trailing: CheckCircle(
-        value: t.done,
-        onChanged: (v) => store.setTaskDone(t, v),
-      ),
-    );
-  }
-}
-
-/// 게임 숙제는 한 줄로 묶고, 누르면 하나씩 체크하는 시트
-class _ChoreGroupRow extends StatelessWidget {
-  const _ChoreGroupRow(this.g, this.period, this.chores);
-
-  final Game g;
-  final ChorePeriod period;
-  final List<Chore> chores;
-
-  @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final left = chores.where((c) => !g.isChoreDone(c, now)).toList();
-    final shown = left.isEmpty ? chores : left;
-    return _Row(
-      lead: period == ChorePeriod.daily ? '일일' : '주간',
-      leadColor: Ui.purple,
-      title: shown.map((c) => c.title).join(' · '),
-      subtitle: '${g.name} 숙제 · '
-          '${period == ChorePeriod.daily ? '매일 ${g.resetHour}시' : '${_weekday(g.weeklyResetWeekday)}요일'} 초기화',
-      subtitleColor: Ui.purple,
-      onTap: () => _open(context),
-      trailing: SizedBox(
-        width: 44,
-        child: Center(
-          child: Text('${chores.length - left.length}/${chores.length}',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Ui.subtext)),
+    final g = store.findMapleGame() ?? store.crystalGame();
+    if (g == null) return const SizedBox.shrink();
+    List<Chore> of(ChorePeriod p) => g.chores.where((c) => c.period == p && !c.isBoss).toList();
+    final daily = of(ChorePeriod.daily), weekly = of(ChorePeriod.weekly);
+    final boss = g.chores.where((c) => c.isBoss && !g.isMonthly(c)).toList();
+    if (daily.isEmpty && weekly.isEmpty && boss.isEmpty) return const SizedBox.shrink();
+    int doneOf(List<Chore> l) => l.where((c) => g.isChoreDone(c, now)).length;
+    final earned = boss.where((c) => g.isChoreDone(c, now)).fold<int>(0, (a, c) => a + g.bossIncome(c));
+    final expected = boss.fold<int>(0, (a, c) => a + g.bossIncome(c));
+    Widget row(String label, List<Chore> l, Color color) => Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Row(children: [
+            SizedBox(width: 64, child: Text(label, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600))),
+            Expanded(child: QuestGauge(value: l.isEmpty ? 0 : doneOf(l) / l.length, color: color)),
+            SizedBox(
+              width: 44,
+              child: Text('${doneOf(l)}/${l.length}',
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Ui.questSub, fontFeatures: Ui.tabular)),
+            ),
+          ]),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: QuestCard(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              const Icon(Icons.local_fire_department, size: 18, color: Ui.questGold),
+              const SizedBox(width: 6),
+              const Expanded(child: Text('오늘의 퀘스트', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700))),
+              Text('${g.name} · 매일 ${g.resetHour}시 초기화', style: const TextStyle(fontSize: 12, color: Ui.questSub)),
+            ]),
+            if (daily.isNotEmpty) row('일일 숙제', daily, Ui.questGold),
+            if (weekly.isNotEmpty) row('주간 숙제', weekly, Ui.questGold),
+            if (boss.isNotEmpty) row('보스', boss, Ui.questViolet),
+            if (boss.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Container(height: 1, color: Ui.questLine),
+              const SizedBox(height: 10),
+              Row(children: [
+                const Expanded(child: Text('이번 주 결정석', style: TextStyle(fontSize: 13, color: Ui.questSub))),
+                Text(koreanNumber(earned),
+                    style: const TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.w800, color: Ui.questGold, fontFeatures: Ui.tabular)),
+                Text(' / ${koreanNumber(expected)}',
+                    style: const TextStyle(fontSize: 12.5, color: Ui.questSub, fontFeatures: Ui.tabular)),
+              ]),
+            ],
+          ],
         ),
       ),
     );
   }
-
-  static String _weekday(int d) => const ['월', '화', '수', '목', '금', '토', '일'][d - 1];
-
-  void _open(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (_) => _ChoreSheet(gameId: g.id, period: period),
-    );
-  }
-}
-
-class _ChoreSheet extends StatelessWidget {
-  const _ChoreSheet({required this.gameId, required this.period});
-
-  final String gameId;
-  final ChorePeriod period;
-
-  @override
-  Widget build(BuildContext context) {
-    final store = StoreScope.of(context);
-    final g = store.gameById(gameId);
-    if (g == null) return const SizedBox.shrink();
-    final now = DateTime.now();
-    final list = g.chores.where((c) => c.period == period && !c.isBoss).toList();
-    return SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Text('${g.name} ${period == ChorePeriod.daily ? '일일' : '주간'} 숙제', style: Ui.title(18)),
-          ),
-          for (final c in list)
-            ListTile(
-              title: Text(
-                c.title,
-                style: g.isChoreDone(c, now)
-                    ? TextStyle(decoration: TextDecoration.lineThrough, color: Ui.subtext)
-                    : null,
-              ),
-              trailing: QuestMark(done: g.isChoreDone(c, now), onTap: () => store.toggleChore(g, c)),
-              onTap: () => store.toggleChore(g, c),
-            ),
-          const SizedBox(height: 12),
-        ],
-      ),
-    );
-  }
-}
-
-/// 오늘 AI 계획과 지금 이후 첫 블록 (회사 모드면 게임 블록은 건너뜀)
-(AiNote, PlanBlock?)? _nextBlock(AppStore store, DateTime now) {
-  final plan = store.notes.where((n) => n.type == 'plan' && n.date == todayKey()).firstOrNull;
-  if (plan == null) return null;
-  final hm = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
-  final next = plan.blocks
-      .where((b) => !(store.hideGames && b.kind == 'game'))
-      .where((b) => b.end.padLeft(5, '0').compareTo(hm) > 0)
-      .firstOrNull;
-  return (plan, next);
 }

@@ -65,7 +65,8 @@ void main() {
     final store = await AppStore.open();
     await tester.pumpWidget(MyPlannerApp(store: store));
 
-    expect(find.text('일상 · 업무'), findsOneWidget);
+    expect(find.text('캘린더에서 보기'), findsOneWidget);
+    expect(find.textContaining('말하거나 적기'), findsOneWidget); // 아래 입력창
     await tester.tap(find.text('할 일').last);
     await tester.pumpAndSettle();
     expect(find.text('할 일이 없어요'), findsOneWidget);
@@ -86,12 +87,12 @@ void main() {
     ]));
     store.commit();
     await tester.pumpWidget(MyPlannerApp(store: store));
-    expect(find.text('게임'), findsOneWidget);
+    expect(find.text('오늘의 퀘스트'), findsOneWidget);
     expect(find.text('메이플'), findsOneWidget);
 
     store.hideGames = true;
     await tester.pumpAndSettle();
-    expect(find.text('게임'), findsNothing);
+    expect(find.text('오늘의 퀘스트'), findsNothing);
     expect(find.text('메이플'), findsNothing);
     expect(store.hideGames, isTrue);
   });
@@ -102,7 +103,9 @@ void main() {
     final store = await AppStore.open();
     await tester.pumpWidget(MyPlannerApp(store: store));
 
-    await tester.tap(find.byTooltip('📥 수집함'));
+    await tester.tap(find.byTooltip('내 메뉴'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('수집함'));
     await tester.pumpAndSettle();
     expect(find.text('아직 수집한 게 없어요.'), findsOneWidget);
 

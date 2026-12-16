@@ -749,3 +749,21 @@ class MiniStat extends StatelessWidget {
         ),
       );
 }
+
+/// 섹션 머리 오른쪽의 작은 회색 링크 ("캘린더에서 보기")
+class SectionLink extends StatelessWidget {
+  const SectionLink(this.text, {super.key, required this.onTap});
+
+  final String text;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          child: Text(text, style: TextStyle(fontSize: 13, color: Ui.subtext, fontWeight: FontWeight.w600)),
+        ),
+      );
+}

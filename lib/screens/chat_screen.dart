@@ -13,14 +13,17 @@ import 'ai_screen.dart' show plainText;
 
 /// AI와 대화. 바꾸는 일은 제안 카드로 오고, '적용'을 눌러야 반영된다.
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key});
+  const ChatScreen({super.key, this.initial});
+
+  /// 입력칸에 미리 넣어 둘 말 (추가 시트의 '비서에게 묻기')
+  final String? initial;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
 class _ChatScreenState extends State<ChatScreen> {
-  final _input = TextEditingController();
+  late final _input = TextEditingController(text: widget.initial);
   final _scroll = ScrollController();
   String? _pending;
   String? _error;

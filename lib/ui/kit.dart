@@ -1,37 +1,53 @@
 import 'package:flutter/material.dart';
 
-/// 디자인 토큰: 밝은 바탕 + 흰 카드, 주황 포인트 (A안). [dark]면 어두운 판.
-/// 값은 테마가 바뀔 때 앱 전체를 다시 그려서 반영한다 (`MyPlannerApp`).
+/// 디자인 토큰 (A안 2026-12, docs/design/A안-적용-가이드.md): 옅은 회백 바탕 + 흰 카드, 잉크(text) 버튼, 붉은 주황 포인트.
+/// [dark]면 어두운 판. 값은 테마가 바뀔 때 앱 전체를 다시 그려서 반영한다 (`MyPlannerApp`).
 abstract final class Ui {
   static bool dark = false;
 
   static Color _p(int light, int dark_) => Color(dark ? dark_ : light);
 
-  static Color get bg => _p(0xFFF6F5F2, 0xFF161513);
-  static Color get card => _p(0xFFFFFFFF, 0xFF211F1C);
-  static Color get field => _p(0xFFF3F1EC, 0xFF2B2925);
-  static Color get text => _p(0xFF1C1B19, 0xFFF2F0EB);
+  static Color get bg => _p(0xFFF1F2EE, 0xFF0E0F11);
+  static Color get card => _p(0xFFFFFFFF, 0xFF18191C);
+  static Color get field => _p(0xFFE9EAE5, 0xFF232529);
+  static Color get text => _p(0xFF16181C, 0xFFECEDEA);
 
-  /// [text] 색 바탕 위의 글자 (밝은 판: 흰색, 어두운 판: 거의 검정)
-  static Color get onText => _p(0xFFFFFFFF, 0xFF161513);
-  static Color get subtext => _p(0xFF6B6862, 0xFFA8A49C);
-  static Color get line => _p(0xFFE7E4DE, 0xFF36332F);
-  static Color get ring => _p(0xFFC9C5BD, 0xFF57534D);
-  static Color get accent => _p(0xFFEA7317, 0xFFF0883A);
-  static Color get accentSoft => _p(0xFFFDEBDC, 0xFF3D2A1A);
+  /// [text] 색 바탕 위의 글자
+  static Color get onText => _p(0xFFFFFFFF, 0xFF0E0F11);
+  static Color get subtext => _p(0xFF5E6168, 0xFF9B9EA5);
+  static Color get line => _p(0xFFE1E2DC, 0xFF2A2C31);
+  static Color get ring => _p(0xFF878B83, 0xFF6A6D75);
+  static Color get accent => _p(0xFFBF3517, 0xFFFF6B4A);
+  static Color get accentSoft => _p(0xFFFBE5DC, 0xFF3A1E17);
 
-  /// 은은한 강조 바탕 (제안 카드·선택된 줄)
-  static Color get soft => _p(0xFFFBF7F1, 0xFF2A2621);
-  static Color get maple => _p(0xFFB45309, 0xFFF5A524); // 메이플 관련 글자 (바탕 대비 4.5:1 이상)
-  static Color get blue => _p(0xFF2563EB, 0xFF6EA8FE);
-  static Color get red => _p(0xFFB91C1C, 0xFFF87171);
-  static Color get green => _p(0xFF15803D, 0xFF4ADE80);
-  static Color get purple => _p(0xFF7C3AED, 0xFFB197FC);
+  /// [text] 바탕('지금' 카드·토스트) 안의 강조 글자
+  static Color get onTextAccent => _p(0xFFFF9478, 0xFFB02E12);
+
+  /// 은은한 바탕 (미리보기 줄, 장비 칸)
+  static Color get soft => _p(0xFFF7F7F3, 0xFF1D1F22);
+  static Color get maple => _p(0xFF8A5A00, 0xFFF2B544); // 메이플 금액 글자
+  static Color get blue => _p(0xFF2457D6, 0xFF7AA2FF);
+  static Color get blueSoft => _p(0xFFE4EBFB, 0xFF1B2540);
+  static Color get red => _p(0xFFB4231A, 0xFFFF7B72);
+  static Color get green => _p(0xFF1A7447, 0xFF5BD08F);
+  static Color get purple => _p(0xFF6B4FD8, 0xFFA894FF);
+  static Color get purpleSoft => _p(0xFFECE8FB, 0xFF241E3D);
+
+  /// 퀘스트 판(게임 영역) — 밝은 판에서도 어두운 보라 판
+  static Color get quest => _p(0xFF1E1830, 0xFF1C1730);
+  static const questText = Color(0xFFF4EFE6);
+  static const questSub = Color(0xFFBCB3CC);
+  static Color get questLine => _p(0xFF3A3150, 0xFF3A3155);
+  static const questGold = Color(0xFFF4C25B);
+  static const questViolet = Color(0xFFB8A6FF);
+
+  /// 숫자(시각·금액·개수)는 고정폭
+  static const tabular = [FontFeature.tabularFigures()];
 
   static TextStyle title([double size = 22]) => TextStyle(
         fontSize: size,
         fontWeight: FontWeight.w800,
-        letterSpacing: -0.4,
+        letterSpacing: size >= 26 ? -0.8 : -0.4,
         color: text,
       );
 }
@@ -50,6 +66,7 @@ ThemeData appTheme() {
   final rounded = RoundedRectangleBorder(borderRadius: BorderRadius.circular(20));
   return ThemeData(
     useMaterial3: true,
+    fontFamily: 'Pretendard',
     brightness: Ui.dark ? Brightness.dark : Brightness.light,
     colorScheme: scheme,
     scaffoldBackgroundColor: Ui.bg,
@@ -75,6 +92,9 @@ ThemeData appTheme() {
       backgroundColor: Ui.card,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
+      dragHandleSize: const Size(40, 5),
+      dragHandleColor: Ui.line,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
     ),
     datePickerTheme: DatePickerThemeData(backgroundColor: Ui.card, shape: rounded),
     timePickerTheme: TimePickerThemeData(backgroundColor: Ui.card, shape: rounded),
@@ -84,10 +104,10 @@ ThemeData appTheme() {
       isDense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       labelStyle: TextStyle(color: Ui.subtext),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         borderSide: BorderSide(color: Ui.text, width: 1.5),
       ),
     ),
@@ -115,18 +135,22 @@ ThemeData appTheme() {
         textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
       ),
     ),
+    // A안 세그먼트: field 통 안에서 눌린 칸만 card 바탕 (진짜 모양은 SegTabs, 기본 SegmentedButton은 비슷하게)
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: SegmentedButton.styleFrom(
-        backgroundColor: Ui.card,
+        backgroundColor: Ui.field,
         foregroundColor: Ui.subtext,
-        selectedBackgroundColor: Ui.text,
-        selectedForegroundColor: Ui.onText,
-        side: BorderSide(color: Ui.line),
+        selectedBackgroundColor: Ui.card,
+        selectedForegroundColor: Ui.text,
+        side: BorderSide(color: Ui.field, width: 3),
+        minimumSize: const Size(0, 38),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
       ),
     ),
     chipTheme: ChipThemeData(
       backgroundColor: Ui.card,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
       selectedColor: Ui.text,
       side: BorderSide(color: Ui.line),
       shape: StadiumBorder(side: BorderSide(color: Ui.line)),
@@ -160,8 +184,8 @@ ThemeData appTheme() {
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: Ui.card,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: Ui.accentSoft,
-      height: 68,
+      indicatorColor: Ui.field,
+      height: 64,
       iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(
             color: s.contains(WidgetState.selected) ? Ui.text : Ui.subtext,
           )),
@@ -172,8 +196,8 @@ ThemeData appTheme() {
           )),
     ),
     navigationRailTheme: NavigationRailThemeData(
-      backgroundColor: Ui.card,
-      indicatorColor: Ui.accentSoft,
+      backgroundColor: Ui.bg,
+      indicatorColor: Ui.field,
       selectedIconTheme: IconThemeData(color: Ui.text),
       unselectedIconTheme: IconThemeData(color: Ui.subtext),
       selectedLabelTextStyle: TextStyle(fontWeight: FontWeight.w700, color: Ui.text),
@@ -182,7 +206,9 @@ ThemeData appTheme() {
     snackBarTheme: SnackBarThemeData(
       backgroundColor: Ui.text,
       behavior: SnackBarBehavior.floating,
-      contentTextStyle: TextStyle(color: Ui.onText),
+      contentTextStyle: TextStyle(color: Ui.onText, fontFamily: 'Pretendard', fontWeight: FontWeight.w500),
+      actionTextColor: Ui.onTextAccent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: Ui.accent),
   );
@@ -219,61 +245,57 @@ class AppSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 그림자는 바깥 상자, 배경은 Material (목록 터치 효과가 보이도록)
-    return Container(
-      margin: margin,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: const [BoxShadow(color: Color(0x0D000000), blurRadius: 2, offset: Offset(0, 1))],
-      ),
-      child: Material(
-        color: Ui.card,
-        borderRadius: BorderRadius.circular(18),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
+    // A안: 섹션 머리(굵은 제목 + 오른쪽 작은 링크·버튼)는 카드 바깥 위, 카드는 그림자 없이 바탕색 차이로
+    final card = Material(
+      color: Ui.card,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(padding: padding.add(const EdgeInsets.only(top: 6)), child: child),
+    );
+    if (title == null) return Padding(padding: margin, child: card);
+    return Padding(
+      padding: margin.copyWith(top: margin.top + 8),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (title != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 2),
-              child: SizedBox(
-                height: 32,
-                child: Row(
-                  children: [
-                    if (icon != null) ...[
-                      Icon(icon, size: 18, color: accent ?? Ui.subtext),
-                      const SizedBox(width: 8),
-                    ] else if (accent != null) ...[
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    Expanded(
-                      child: Text(
-                        title!,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 0, 6),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 32),
+              child: Row(
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 18, color: accent ?? Ui.subtext),
+                    const SizedBox(width: 6),
+                  ] else if (accent != null) ...[
+                    Container(width: 8, height: 8, decoration: BoxDecoration(color: accent, shape: BoxShape.circle)),
+                    const SizedBox(width: 6),
+                  ],
+                  Expanded(
+                    child: Text(title!,
                         overflow: TextOverflow.ellipsis,
-                        style: icon != null
-                            ? TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Ui.text)
-                            : TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Ui.subtext),
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, letterSpacing: -0.2, color: Ui.text)),
+                  ),
+                  if (trailing != null)
+                    IconTheme.merge(
+                      data: IconThemeData(color: Ui.subtext),
+                      child: DefaultTextStyle.merge(
+                        style: TextStyle(fontSize: 13, color: Ui.subtext, fontWeight: FontWeight.w600),
+                        child: trailing!,
                       ),
                     ),
-                    ?trailing,
-                  ],
-                ),
+                ],
               ),
             ),
+          ),
           if (subtitle != null)
             Padding(
-              padding: EdgeInsets.fromLTRB(icon != null ? 42 : 16, 0, 16, 6),
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
               child: Text(subtitle!, style: TextStyle(fontSize: 12.5, color: Ui.subtext, height: 1.4)),
             ),
-          Padding(padding: padding, child: child),
+          card,
         ],
-        ),
       ),
     );
   }
@@ -367,7 +389,10 @@ class GaugeBar extends StatelessWidget {
 
 /// 완료 체크 원 (할 일·일정·숙제 공통)
 class CheckCircle extends StatelessWidget {
-  const CheckCircle({super.key, required this.value, required this.onChanged, this.color});
+  const CheckCircle({super.key, required this.value, required this.onChanged, this.color, this.gold = false});
+
+  /// 메이플 숙제: 금색 테두리, 끝내면 금색으로 채움
+  final bool gold;
 
   final bool value;
   final ValueChanged<bool> onChanged;
@@ -388,14 +413,14 @@ class CheckCircle extends StatelessWidget {
             child: Center(
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 150),
-                width: 24,
-                height: 24,
+                width: 26,
+                height: 26,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: value ? Ui.text : Colors.transparent,
-                  border: value ? null : Border.all(color: color ?? Ui.ring, width: 2),
+                  color: value ? (gold ? Ui.questGold : Ui.text) : Colors.transparent,
+                  border: value ? null : Border.all(color: gold ? Ui.questGold : (color ?? Ui.ring), width: 2),
                 ),
-                child: value ? Icon(Icons.check_rounded, size: 16, color: Ui.onText) : null,
+                child: value ? Icon(Icons.check_rounded, size: 17, color: gold ? Ui.quest : Ui.onText) : null,
               ),
             ),
           ),
@@ -411,8 +436,7 @@ class QuestMark extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) =>
-      CheckCircle(value: done, onChanged: (_) => onTap?.call(), color: Ui.accent);
+  Widget build(BuildContext context) => CheckCircle(value: done, onChanged: (_) => onTap?.call(), gold: true);
 }
 
 /// 빈 상태 안내 문구.
@@ -492,9 +516,9 @@ class StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
         color: Ui.card,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         child: InkWell(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(20),
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -514,7 +538,7 @@ class StatCard extends StatelessWidget {
                   ]),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.3),
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.3, fontFeatures: Ui.tabular),
                 ),
                 if (progress != null) ...[
                   const SizedBox(height: 8),
@@ -536,6 +560,190 @@ class StatCard extends StatelessWidget {
                       style: TextStyle(fontSize: 12, color: Ui.subtext)),
                 ],
               ],
+            ),
+          ),
+        ),
+      );
+}
+
+
+/// A안 세그먼트: field 통 안에 버튼, 눌린 칸만 card 바탕 (높이 38)
+class SegTabs<T> extends StatelessWidget {
+  const SegTabs({super.key, required this.items, required this.value, required this.onChanged});
+
+  final List<(T, String)> items;
+  final T value;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 40,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(color: Ui.field, borderRadius: BorderRadius.circular(14)),
+        child: Row(
+          children: [
+            for (final (v, label) in items)
+              Expanded(
+                child: Semantics(
+                  selected: v == value,
+                  button: true,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onChanged(v),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 150),
+                      alignment: Alignment.center,
+                      decoration: v == value
+                          ? BoxDecoration(
+                              color: Ui.card,
+                              borderRadius: BorderRadius.circular(11),
+                              boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 2, offset: Offset(0, 1))],
+                            )
+                          : null,
+                      child: Text(label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: v == value ? FontWeight.w700 : FontWeight.w600,
+                            color: v == value ? Ui.text : Ui.subtext,
+                          )),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+}
+
+enum TagKind { neutral, schedule, game, accent }
+
+/// 작은 태그 (12px, 모서리 6): 일정 blue, 게임 purple, 강조 accent
+class Tag extends StatelessWidget {
+  const Tag(this.text, {super.key, this.kind = TagKind.neutral});
+
+  final String text;
+  final TagKind kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg) = switch (kind) {
+      TagKind.schedule => (Ui.blueSoft, Ui.blue),
+      TagKind.game => (Ui.purpleSoft, Ui.purple),
+      TagKind.accent => (Ui.accentSoft, Ui.accent),
+      TagKind.neutral => (Ui.field, Ui.subtext),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(6)),
+      child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg, height: 1.3)),
+    );
+  }
+}
+
+/// 묶음 머리: 이름 + 개수 ('오늘'은 accent)
+class GroupHeader extends StatelessWidget {
+  const GroupHeader(this.title, {super.key, this.count, this.hot = false});
+
+  final String title;
+  final int? count;
+  final bool hot;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = hot ? Ui.accent : Ui.subtext;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
+      child: Row(
+        children: [
+          Expanded(child: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c))),
+          if (count != null)
+            Text('$count', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c, fontFeatures: Ui.tabular)),
+        ],
+      ),
+    );
+  }
+}
+
+/// 퀘스트 판·결정석 카드 같은 게임 영역 카드 (quest 바탕, 모서리 24)
+class QuestCard extends StatelessWidget {
+  const QuestCard({super.key, required this.child, this.padding = const EdgeInsets.all(18), this.onTap, this.margin});
+
+  final Widget child;
+  final EdgeInsets padding;
+  final EdgeInsets? margin;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: margin ?? const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: Material(
+          color: Ui.quest,
+          borderRadius: BorderRadius.circular(24),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: padding,
+              child: DefaultTextStyle.merge(style: const TextStyle(color: Ui.questText), child: child),
+            ),
+          ),
+        ),
+      );
+}
+
+/// 퀘스트 판 게이지 (questLine 바탕 + 금색)
+class QuestGauge extends StatelessWidget {
+  const QuestGauge({super.key, required this.value, this.color = Ui.questGold, this.height = 8});
+
+  final double value;
+  final Color color;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(height / 2),
+        child: SizedBox(
+          height: height,
+          child: Stack(fit: StackFit.expand, children: [
+            ColoredBox(color: Ui.questLine),
+            FractionallySizedBox(
+                alignment: Alignment.centerLeft, widthFactor: value.clamp(0.0, 1.0), child: ColoredBox(color: color)),
+          ]),
+        ),
+      );
+}
+
+/// '지금' 카드·퀘스트 판 아래의 작은 숫자 칸
+class MiniStat extends StatelessWidget {
+  const MiniStat({super.key, required this.value, required this.label, this.onTap, required this.bg, required this.fg, required this.sub});
+
+  final String value;
+  final String label;
+  final VoidCallback? onTap;
+  final Color bg, fg, sub;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Material(
+          color: bg,
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: fg, fontFeatures: Ui.tabular)),
+                  Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: sub)),
+                ],
+              ),
             ),
           ),
         ),

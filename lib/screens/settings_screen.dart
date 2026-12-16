@@ -22,103 +22,95 @@ import '../notify/notify_service.dart';
 import '../ui/kit.dart';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({super.key, this.group});
+
+  /// null = 묶음 목록, 아니면 그 묶음 화면 ('view' 'noti' 'ai' 'voice' 'game' 'pc' 'backup')
+  final String? group;
 
   @override
   Widget build(BuildContext context) {
     final notify = NotifyScope.of(context);
     final maple = MapleScope.of(context);
+    final desktop = DesktopScope.of(context);
+    final ai = AiScope.of(context);
+    final pcAi = ai != null && ai.supported ? ai : null;
+    final mv = VoiceScope.myVoiceOf(context);
+    final hide = StoreScope.of(context).hideGames;
+
+    // A안: 긴 한 장을 7개 묶음으로. 회사 모드면 게임 묶음은 뺀다
+    final groups = <(String, IconData, String, String, List<Widget> Function())>[
+      ('view', Icons.light_mode_outlined, '화면', '테마 · 회사 모드', () => [_ViewPanel()]),
+      (
+        'noti',
+        Icons.notifications_none,
+        '알림',
+        notify == null ? '이 기기에서는 쓸 수 없어요' : '일정 ${notify.settings.scheduleLeadMinutes}분 전 · 마감일 ${notify.settings.taskHour}시',
+        () => notify == null
+            ? [const AppSection(title: '알림', child: EmptyHint('이 기기에서는 알림을 쓸 수 없어요'))]
+            : [_NotifyPanel(notify), _UpcomingPanel(notify)]
+      ),
+      if (pcAi != null)
+        (
+          'ai',
+          Icons.auto_awesome_outlined,
+          '비서',
+          '${AiService.chatModels[pcAi.chatModel] ?? '보통'} 속도 · ${chatPersonas[pcAi.persona] ?? '비서'} 말투 · 기억 ${pcAi.memories.length}개',
+          () => [_AiPanel(pcAi), if (AutopilotScope.of(context) case final ap?) _AutopilotPanel(ap)]
+        ),
+      if (pcAi != null && mv != null && MyVoice.supported)
+        (
+          'voice',
+          Icons.graphic_eq,
+          '내 목소리',
+          mv.isVoiceStudio ? 'VoiceStudio' : '내 음성 서버 · 감정별 말투',
+          () => [_MyVoicePanel(pcAi, mv)]
+        ),
+      if (!hide && maple != null)
+        ('game', Icons.key_outlined, '게임', maple.hasKey ? '넥슨 Open API 키 저장됨' : '넥슨 Open API 키 넣기', () => [_NexonKeyPanel(maple)]),
+      if (desktop != null)
+        (
+          'pc',
+          Icons.desktop_windows_outlined,
+          'PC 앱',
+          desktop.hasUpdate ? '새 버전 #${desktop.latestBuild}' : '최신 버전 · 트레이 실행',
+          () => [_PcPanel(desktop)]
+        ),
+      ('backup', Icons.inventory_2_outlined, '백업', '내보내기 · 되돌리기', () => [const _BackupPanel()]),
+    ];
+
+    final g = groups.where((x) => x.$1 == group).firstOrNull;
+    if (g != null) {
+      return AppScaffold(
+        title: g.$3,
+        body: ListView(padding: const EdgeInsets.only(top: 4, bottom: 24), children: g.$5()),
+      );
+    }
     return AppScaffold(
       title: '설정',
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: const EdgeInsets.only(top: 4, bottom: 24),
         children: [
-          if (DesktopScope.of(context) case final d?)
-            AppSection(
-              title: 'PC 앱',
-              child: Column(
-                children: withDividers([
-                  ListTile(
-                    leading: Icon(d.hasUpdate ? Icons.system_update : Icons.verified_outlined,
-                        color: d.hasUpdate ? Ui.accent : Ui.subtext),
-                    title: Text(d.hasUpdate ? '새 버전 #${d.latestBuild} (지금 #${d.currentBuild})' : '앱 업데이트'),
-                    subtitle: Text(d.updateStatus ?? '켤 때와 6시간마다 새 버전을 확인해요. 업데이트하면 이 폴더에 덮어쓰고 다시 켜져요'),
-                    trailing: d.updating
-                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                        : d.hasUpdate
-                            ? FilledButton(onPressed: d.installUpdate, child: const Text('업데이트'))
-                            : TextButton(onPressed: () => d.checkUpdate(), child: const Text('확인')),
-                  ),
-                  SwitchListTile(
-                    title: const Text('창을 닫아도 트레이에서 계속 실행'),
-                    subtitle: const Text('X를 누르면 작업 표시줄 오른쪽 아래 아이콘으로 숨어요. '
-                        '계속 켜져 있어야 폰에서 보낸 AI 대화·음성에 답하고 알림도 울려요. '
-                        '완전히 끄려면 트레이 아이콘 우클릭 → 완전히 종료'),
-                    value: d.closeToTray,
-                    onChanged: (v) => d.closeToTray = v,
-                  ),
-                  SwitchListTile(
-                    title: const Text('윈도우 시작 시 자동 실행'),
-                    subtitle: const Text('PC를 켜면 창 없이 트레이로 조용히 켜져요'),
-                    value: d.autoStart,
-                    onChanged: d.setAutoStart,
-                  ),
-                  if (d.voiceServerAvailable)
-                    SwitchListTile(
-                      title: const Text('켤 때 내 목소리 서버도 같이 켜기'),
-                      subtitle: const Text('C:\\MyPlannerVoice 의 음성 서버를 최소화된 창으로 함께 실행해요'),
-                      value: d.startVoiceServer,
-                      onChanged: (v) => d.startVoiceServer = v,
-                    ),
-                ]),
-              ),
-            ),
           AppSection(
-            title: '화면',
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: Column(children: [
-              if (ThemeScope.of(context) case final t?)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                  child: Row(children: [
-                    const Expanded(child: Text('테마', style: TextStyle(fontSize: 16))),
-                    SegmentedButton<String>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(value: 'system', label: Text('시스템')),
-                        ButtonSegment(value: 'light', label: Text('밝게')),
-                        ButtonSegment(value: 'dark', label: Text('어둡게')),
-                      ],
-                      selected: {t.mode},
-                      onSelectionChanged: (v) => t.mode = v.first,
-                    ),
-                  ]),
+              for (final (id, icon, title, sub, _) in groups)
+                ListTile(
+                  leading: Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(color: Ui.field, borderRadius: BorderRadius.circular(12)),
+                    child: Icon(icon, size: 20, color: Ui.text),
+                  ),
+                  title: Text(title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
+                  subtitle: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  trailing: Icon(Icons.chevron_right, color: Ui.subtext),
+                  onTap: () =>
+                      Navigator.push(context, MaterialPageRoute(builder: (_) => SettingsScreen(group: id))),
                 ),
-              SwitchListTile(
-              title: const Text('게임 숨기기 (회사 모드)'),
-              subtitle: const Text('홈·캘린더에서 게임 일정·숙제를 숨기고 메이플 탭도 감춰요. 이 기기에만 적용돼요.'),
-              value: StoreScope.of(context).hideGames,
-              onChanged: (v) => StoreScope.read(context).hideGames = v,
-            ),
             ]),
           ),
-          if (notify == null)
-            const AppSection(
-              title: '알림',
-              child: EmptyHint('이 기기에서는 알림을 쓸 수 없어요'),
-            )
-          else ...[
-            _NotifyPanel(notify),
-            _UpcomingPanel(notify),
-          ],
-          if (maple != null) _NexonKeyPanel(maple),
-          if (AiScope.of(context) case final ai? when ai.supported) ...[
-            _AiPanel(ai),
-            if (AutopilotScope.of(context) case final ap?) _AutopilotPanel(ap),
-            if (VoiceScope.myVoiceOf(context) case final mv? when MyVoice.supported) _MyVoicePanel(ai, mv),
-          ],
-          const _BackupPanel(),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Text('마이플래너 · $buildLabel',
                 textAlign: TextAlign.center, style: TextStyle(color: Ui.subtext, fontSize: 12.5)),
           ),
@@ -126,6 +118,88 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 화면: 테마 · 회사 모드
+class _ViewPanel extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => AppSection(
+        title: '화면',
+        child: Column(children: [
+          if (ThemeScope.of(context) case final t?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Row(children: [
+                const Expanded(child: Text('테마', style: TextStyle(fontSize: 16))),
+                SizedBox(
+                  width: 210,
+                  child: SegTabs<String>(
+                    items: const [('system', '시스템'), ('light', '밝게'), ('dark', '어둡게')],
+                    value: t.mode,
+                    onChanged: (v) => t.mode = v,
+                  ),
+                ),
+              ]),
+            ),
+          SwitchListTile(
+            title: const Text('게임 숨기기 (회사 모드)'),
+            subtitle: const Text('홈·캘린더에서 게임 일정·숙제를 숨기고 메이플 탭도 감춰요. 이 기기에만 적용돼요.'),
+            value: StoreScope.of(context).hideGames,
+            onChanged: (v) => StoreScope.read(context).hideGames = v,
+          ),
+        ]),
+      );
+}
+
+/// PC 앱: 업데이트 · 트레이 · 자동 실행 · 음성 서버
+class _PcPanel extends StatelessWidget {
+  const _PcPanel(this.d);
+
+  final DesktopShell d;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: d,
+        builder: (context, _) => AppSection(
+          title: 'PC 앱',
+          child: Column(
+            children: [
+              ListTile(
+                leading: Icon(d.hasUpdate ? Icons.system_update : Icons.verified_outlined,
+                    color: d.hasUpdate ? Ui.accent : Ui.subtext),
+                title: Text(d.hasUpdate ? '새 버전 #${d.latestBuild} (지금 #${d.currentBuild})' : '앱 업데이트'),
+                subtitle: Text(d.updateStatus ?? '켤 때와 6시간마다 새 버전을 확인해요. 업데이트하면 이 폴더에 덮어쓰고 다시 켜져요'),
+                trailing: d.updating
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : d.hasUpdate
+                        ? FilledButton(onPressed: d.installUpdate, child: const Text('업데이트'))
+                        : TextButton(onPressed: () => d.checkUpdate(), child: const Text('확인')),
+              ),
+              SwitchListTile(
+                title: const Text('창을 닫아도 트레이에서 계속 실행'),
+                subtitle: const Text('X를 누르면 작업 표시줄 오른쪽 아래 아이콘으로 숨어요. '
+                    '계속 켜져 있어야 폰에서 보낸 AI 대화·음성에 답하고 알림도 울려요. '
+                    '완전히 끄려면 트레이 아이콘 우클릭 → 완전히 종료'),
+                value: d.closeToTray,
+                onChanged: (v) => d.closeToTray = v,
+              ),
+              SwitchListTile(
+                title: const Text('윈도우 시작 시 자동 실행'),
+                subtitle: const Text('PC를 켜면 창 없이 트레이로 조용히 켜져요'),
+                value: d.autoStart,
+                onChanged: d.setAutoStart,
+              ),
+              if (d.voiceServerAvailable)
+                SwitchListTile(
+                  title: const Text('켤 때 내 목소리 서버도 같이 켜기'),
+                  subtitle: const Text('C:\\MyPlannerVoice 의 음성 서버를 최소화된 창으로 함께 실행해요'),
+                  value: d.startVoiceServer,
+                  onChanged: (v) => d.startVoiceServer = v,
+                ),
+            ],
+          ),
+        ),
+      );
 }
 
 class _NotifyPanel extends StatelessWidget {

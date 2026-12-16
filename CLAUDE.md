@@ -74,6 +74,12 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
 
 ## 화면
 
+- **디자인은 A안 (2026-12)**: 정본 `docs/design/A안-적용-가이드.md` + `docs/design/A안-프로토타입.html`(브라우저로 열어 눌러 보기). 글꼴 Pretendard(`assets/fonts/`, SIL OFL), 숫자는 `Ui.tabular`.
+  - 공통 틀: 아래 입력창 `CommandBar`(누르면 추가 시트 `showAddSheet`) + 탭, 각 화면 제목 `ScreenHeader` + 내 메뉴 `MeButton`/`showMeSheet`(회사 모드·수집함·비서·통계·설정·동기화) — `lib/widgets/app_chrome.dart`.
+  - 부품(`lib/ui/kit.dart`): `SegTabs`, `Tag`, `GroupHeader`, `SectionLink`, `QuestCard`·`QuestGauge`(게임 영역 quest 판), `MiniStat`, `CheckCircle`(26, `gold`), `AppSection`(제목은 카드 바깥 위).
+  - 메이플 장비는 **메이플 공식 장비창 배치 그대로**(`EquipGrid`), 보스 줄엔 **보스 사진**(`BossIcon`, `assets/bosses/`)을 꼭 보여 준다.
+  - 설정은 7묶음(`SettingsScreen(group:)`: view·noti·ai·voice·game·pc·backup), 비서는 세그먼트(`AiScreen(initialTab:)`), PC 1180px 이상은 오늘 탭 오른쪽에 이번 주 + 비서 대화.
+
 - 다크 모드: 토큰 `Ui.*`(`lib/ui/kit.dart`)은 테마에 따라 바뀌는 값이라 **`const`로 쓸 수 없다** (`TextStyle(color: Ui.subtext)`처럼). 진한 바탕(`Ui.text`) 위 글자는 `Ui.onText`, 은은한 강조 바탕은 `Ui.soft`. 흰색·밝은 색을 하드코딩하지 말 것. 테마는 `lib/ui/theme_controller.dart`, 바뀌면 `MaterialApp`을 다시 만든다.
 
 ## 작업 규칙

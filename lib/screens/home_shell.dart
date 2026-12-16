@@ -4,6 +4,7 @@ import '../data/store_scope.dart';
 import '../ui/kit.dart';
 import '../widgets/app_chrome.dart';
 import 'capture_screen.dart';
+import 'chat_screen.dart';
 import 'settings_screen.dart';
 import 'calendar_screen.dart';
 import 'maple_screen.dart';
@@ -88,7 +89,13 @@ class _HomeShellState extends State<HomeShell> {
               ),
               Expanded(
                 child: Column(children: [
-                  Expanded(child: body),
+                  Expanded(
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Expanded(child: body),
+                      // 아주 넓으면(1180 이상) 오늘 탭 오른쪽에 이번 주 + 비서 대화 (A안 PC 3단)
+                      if (MediaQuery.sizeOf(context).width >= 1180 && _index == 0) const _SidePanel(),
+                    ]),
+                  ),
                   Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 720),
@@ -124,6 +131,76 @@ class _HomeShellState extends State<HomeShell> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+
+/// PC 오른쪽 단: 이번 주 7일 (일정·마감 개수) + 비서 대화
+class _SidePanel extends StatelessWidget {
+  const _SidePanel();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = StoreScope.of(context);
+    final now = DateTime.now();
+    final monday = DateUtils.dateOnly(now).subtract(Duration(days: now.weekday - 1));
+    const wd = ['월', '화', '수', '목', '금', '토', '일'];
+    return SizedBox(
+      width: 380,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(0, 18, 16, 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 0, 8),
+              child: Text('이번 주', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Ui.text)),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+              decoration: BoxDecoration(color: Ui.card, borderRadius: BorderRadius.circular(20)),
+              child: Row(children: [
+                for (var i = 0; i < 7; i++)
+                  Expanded(
+                    child: Builder(builder: (_) {
+                      final d = monday.add(Duration(days: i));
+                      final today = DateUtils.isSameDay(d, now);
+                      final n = store.schedulesOn(d).where((x) => !store.hideGames || x.gameId == null).length +
+                          store.tasks.where((t) => !t.done && t.due != null && DateUtils.isSameDay(t.due, d)).length;
+                      return Column(children: [
+                        Text(wd[i], style: TextStyle(fontSize: 12, color: i == 6 ? Ui.red : Ui.subtext)),
+                        const SizedBox(height: 6),
+                        Container(
+                          width: 32,
+                          height: 32,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                              shape: BoxShape.circle, border: today ? Border.all(color: Ui.accent, width: 2) : null),
+                          child: Text('${d.day}',
+                              style: TextStyle(fontSize: 14, fontWeight: today ? FontWeight.w800 : FontWeight.w500)),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(n == 0 ? '' : '$n',
+                            style: TextStyle(fontSize: 11.5, color: Ui.blue, fontWeight: FontWeight.w700)),
+                      ]);
+                    }),
+                  ),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 16, 0, 8),
+              child: Text('비서', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Ui.text)),
+            ),
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: ColoredBox(color: Ui.card, child: const ChatScreen(embedded: true)),
+              ),
+            ),
+          ],
         ),
       ),
     );

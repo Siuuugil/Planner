@@ -297,7 +297,8 @@ class _AssistantHint extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AiScreen())),
+          onTap: () => Navigator.push(
+              context, MaterialPageRoute(builder: (_) => AiScreen(initialTab: plan == null ? 0 : 1))),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Row(

@@ -13,7 +13,10 @@ import 'ai_screen.dart' show plainText;
 
 /// AI와 대화. 바꾸는 일은 제안 카드로 오고, '적용'을 눌러야 반영된다.
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, this.initial});
+  const ChatScreen({super.key, this.initial, this.embedded = false});
+
+  /// 비서 화면의 '대화' 칸 안에 넣을 때 (위 바 없이, 버튼은 작은 줄로)
+  final bool embedded;
 
   /// 입력칸에 미리 넣어 둘 말 (추가 시트의 '비서에게 묻기')
   final String? initial;
@@ -124,10 +127,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final chats = store.notes.where((n) => n.type == 'chat').toList()
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('AI와 대화'),
-        actions: [
+    final actions = <Widget>[
           if (voice != null)
             IconButton(
               tooltip: voice.speakReplies ? '답 읽어주기 끄기' : '답 읽어주기 켜기',
@@ -147,10 +147,13 @@ class _ChatScreenState extends State<ChatScreen> {
               icon: const Icon(Icons.delete_outline),
               onPressed: () => ai != null ? ai.deleteChats(chats) : chats.forEach(store.deleteNote),
             ),
-        ],
-      ),
+    ];
+    return Scaffold(
+      appBar: widget.embedded ? null : AppBar(title: const Text('AI와 대화'), actions: actions),
       body: Column(
         children: [
+          if (widget.embedded && actions.isNotEmpty)
+            Align(alignment: Alignment.centerRight, child: Row(mainAxisSize: MainAxisSize.min, children: actions)),
           Expanded(
             child: ListView(
               controller: _scroll,

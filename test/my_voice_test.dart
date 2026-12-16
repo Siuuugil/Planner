@@ -160,7 +160,7 @@ void main() {
       store: store,
       child: AiScope(
         ai: ai,
-        child: VoiceScope(voice: voice, myVoice: mv, child: MaterialApp(theme: appTheme(), home: const SettingsScreen())),
+        child: VoiceScope(voice: voice, myVoice: mv, child: MaterialApp(theme: appTheme(), home: const SettingsScreen(group: 'voice'))),
       ),
     ));
     await tester.scrollUntilVisible(find.text('읽어보기'), 300, scrollable: find.byType(Scrollable).first);

@@ -8,49 +8,84 @@ import '../models/ai_note.dart';
 import '../ui/kit.dart';
 import 'chat_screen.dart';
 
-/// AI 화면: 빠른 입력 (이후 오늘 계획·코치·리포트·대화가 여기에 붙는다)
-class AiScreen extends StatelessWidget {
-  const AiScreen({super.key});
+/// A안 비서: 위 바 + 연결 상태 한 줄, 세그먼트 [대화 | 오늘 계획 | 리포트 | 코치]로 AI 기능을 한 곳에
+class AiScreen extends StatefulWidget {
+  const AiScreen({super.key, this.initialTab = 0});
+
+  /// 0 대화, 1 오늘 계획, 2 리포트, 3 코치
+  final int initialTab;
+
+  @override
+  State<AiScreen> createState() => _AiScreenState();
+}
+
+class _AiScreenState extends State<AiScreen> {
+  late int _tab = widget.initialTab;
 
   @override
   Widget build(BuildContext context) {
     final ai = AiScope.of(context);
-    return AppScaffold(
-      title: 'AI 비서',
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 32),
-        children: [
-          if (ai == null || !ai.supported)
-            const AppSection(
-              child: EmptyHint('AI 기능은 PC(Windows) 앱에서 내 컴퓨터의 Claude Code로 실행돼요. '
-                  'PC에서 만든 계획·리포트는 여기에도 동기화돼서 보여요.'),
-            ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: StatCard(
-              label: 'AI와 대화',
-              value: '무엇이든 물어보세요',
-              caption: '"다음 주 화요일 2시 치과 넣어줘" 처럼 말하면 확인 후 추가해 줘요',
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChatScreen())),
-            ),
-          ),
-          _WorkCoachSection(ai: ai != null && ai.supported ? ai : null),
-          _PlanSection(ai: ai != null && ai.supported ? ai : null),
-          _ReportSection(ai: ai != null && ai.supported ? ai : null),
-          if (!StoreScope.of(context).hideGames) _CoachSection(ai: ai != null && ai.supported ? ai : null),
-          if (ai != null && ai.supported) ...[
-            if (ai.running != null)
+    final pc = ai != null && ai.supported ? ai : null;
+    final status = pc != null
+        ? '이 PC가 답해요 · ${chatPersonas[pc.persona] ?? '비서'} 말투 · ${AiService.chatModels[pc.chatModel] ?? '보통'} 속도'
+        : 'PC 앱이 같은 계정으로 켜져 있으면 PC가 답해요';
+    Widget list(List<Widget> children) => ListView(padding: const EdgeInsets.only(top: 8, bottom: 24), children: children);
+    return Scaffold(
+      appBar: AppBar(title: const Text('비서')),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                 child: Row(children: [
-                  const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-                  const SizedBox(width: 10),
-                  Text('AI가 "${ai.running}" 하는 중… (보통 10~30초)', style: TextStyle(color: Ui.subtext)),
+                  Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(color: pc != null ? Ui.green : Ui.ring, shape: BoxShape.circle)),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(status, style: TextStyle(fontSize: 13, color: Ui.subtext))),
                 ]),
               ),
-            _QuickAddSection(ai),
-          ],
-        ],
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: SegTabs<int>(
+                  items: const [(0, '대화'), (1, '오늘 계획'), (2, '리포트'), (3, '코치')],
+                  value: _tab,
+                  onChanged: (v) => setState(() => _tab = v),
+                ),
+              ),
+              if (pc?.running != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                  child: Row(children: [
+                    const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                    const SizedBox(width: 10),
+                    Text('비서가 "${pc!.running}" 하는 중… (보통 10~30초)', style: TextStyle(color: Ui.subtext, fontSize: 13)),
+                  ]),
+                ),
+              Expanded(
+                child: switch (_tab) {
+                  0 => const ChatScreen(embedded: true),
+                  1 => list([_PlanSection(ai: pc), if (pc != null) _QuickAddSection(pc)]),
+                  2 => list([_ReportSection(ai: pc)]),
+                  _ => list([
+                      if (pc == null)
+                        const AppSection(
+                          child: EmptyHint('코치는 PC(Windows) 앱에서 내 컴퓨터의 Claude Code로 실행돼요. '
+                              'PC에서 받은 답은 여기에도 동기화돼서 보여요.'),
+                        ),
+                      _WorkCoachSection(ai: pc),
+                      if (!StoreScope.of(context).hideGames) _CoachSection(ai: pc),
+                    ]),
+                },
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

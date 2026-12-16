@@ -408,9 +408,10 @@ class _TimelineRow extends StatelessWidget {
   }
 
   factory _TimelineRow.task(Task t, AppStore store) {
-    final overdue = !t.done && t.due!.isBefore(DateUtils.dateOnly(DateTime.now()));
+    final today = DateUtils.dateOnly(DateTime.now());
+    final overdue = !t.done && t.due!.isBefore(today);
     return _TimelineRow(
-      time: overdue ? '지남' : '오늘',
+      time: overdue ? '지남' : (DateUtils.isSameDay(t.due, today) ? '오늘' : '마감'),
       timeColor: overdue ? Ui.red : Ui.accent,
       title: t.title,
       tags: [Tag(t.category.label)],

@@ -9,7 +9,8 @@ import '../maple/maple_service.dart';
 import '../models/schedule.dart';
 import '../ui/kit.dart';
 import '../widgets/schedule_widgets.dart';
-import '../widgets/task_widgets.dart';
+import '../widgets/app_chrome.dart';
+import 'today_screen.dart' show TodayTimeline;
 
 /// 캘린더: 일정 + 마감일 있는 할 일
 class CalendarScreen extends StatefulWidget {
@@ -35,135 +36,184 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final store = StoreScope.of(context);
     final maple = MapleScope.of(context);
     final mapleEvents = store.hideGames || maple == null ? <NexonEvent>[] : maple.othersEndingOn(_selected);
-    final all = store.schedulesOn(_selected);
-    final schedules = all.where((s) => s.gameId == null).toList();
-    final gameSchedules = store.hideGames ? <Schedule>[] : all.where((s) => s.gameId != null).toList();
+    final schedules = store.schedulesOn(_selected).where((s) => !store.hideGames || s.gameId == null).toList()
+      ..sort((a, b) => a.allDay == b.allDay ? a.start.compareTo(b.start) : (a.allDay ? -1 : 1));
     final tasks = store.tasks.where((t) => t.due != null && isSameDay(t.due, _selected)).toList();
-    final day = TextStyle(fontSize: 14, color: Ui.text);
-    final weekend = TextStyle(fontSize: 14, color: Ui.red);
+    final now = DateTime.now();
+    final isToday = isSameDay(_selected, now);
+    final dayStart = DateUtils.dateOnly(_selected);
+    final ref = isToday ? now : (dayStart.isBefore(now) ? dayStart.add(const Duration(days: 1)) : dayStart);
 
-    return AppScaffold(
-      title: '캘린더',
-      floatingActionButton: FloatingActionButton(
-        heroTag: 'fab-calendar',
-        tooltip: '일정 추가',
-        onPressed: () => showScheduleEditor(context, day: _selected),
-        child: const Icon(Icons.add, size: 28),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 96),
-        children: [
-          AppSection(
-            padding: const EdgeInsets.fromLTRB(6, 6, 6, 10),
-            child: TableCalendar<Object>(
-              locale: 'ko_KR',
-              firstDay: DateTime(2000),
-              lastDay: DateTime(2100),
-              focusedDay: _focused,
-              calendarFormat: _format,
-              availableCalendarFormats: const {
-                CalendarFormat.month: '월',
-                CalendarFormat.twoWeeks: '2주',
-                CalendarFormat.week: '주',
-              },
-              selectedDayPredicate: (d) => isSameDay(d, _selected),
-              eventLoader: (d) => _events(store, maple, d),
-              onDaySelected: (selected, focused) => setState(() {
-                _selected = selected;
-                _focused = focused;
-              }),
-              onFormatChanged: (f) => setState(() => _format = f),
-              onPageChanged: (f) => setState(() => _focused = f),
-              calendarBuilders: CalendarBuilders<Object>(
-                // 점 색: 일상·업무 주황, 게임 보라
-                markerBuilder: (context, day, events) {
-                  if (events.isEmpty) return null;
-                  // 점 색: 일상·업무 주황, 게임 보라, 메이플 이벤트 갈색
-                  final dots = events.take(3).map((e) => e is NexonEvent
-                      ? Ui.maple
-                      : e is Schedule && e.gameId != null
-                          ? Ui.purple
-                          : Ui.accent);
-                  return Positioned(
-                    bottom: 5,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (final c in dots)
-                          Container(
-                            width: 5,
-                            height: 5,
-                            margin: const EdgeInsets.symmetric(horizontal: 1),
-                            decoration: BoxDecoration(color: c, shape: BoxShape.circle),
-                          ),
-                      ],
+    Widget cell(DateTime d, {bool today = false, bool selected = false, bool outside = false}) {
+      final sunday = d.weekday == DateTime.sunday;
+      return Center(
+        child: Container(
+          width: 36,
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: selected ? Ui.text : null,
+            border: today && !selected ? Border.all(color: Ui.accent, width: 2) : null,
+          ),
+          child: Text('${d.day}',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: today || selected ? FontWeight.w800 : FontWeight.w500,
+                color: selected
+                    ? Ui.onText
+                    : outside
+                        ? Ui.ring
+                        : sunday
+                            ? Ui.red
+                            : Ui.text,
+                fontFeatures: Ui.tabular,
+              )),
+        ),
+      );
+    }
+
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: 16),
+              children: [
+                ScreenHeader(
+                  title: '${_focused.month}월',
+                  after: '${_focused.year}',
+                  actions: [
+                    IconButton(
+                      tooltip: '이전',
+                      icon: const Icon(Icons.chevron_left),
+                      onPressed: () => setState(() => _focused = _format == CalendarFormat.month
+                          ? DateTime(_focused.year, _focused.month - 1, 1)
+                          : _focused.subtract(const Duration(days: 14))),
                     ),
-                  );
-                },
-              ),
-              headerStyle: HeaderStyle(
-                titleTextStyle: Ui.title(18),
-                formatButtonTextStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                formatButtonDecoration: BoxDecoration(
-                  border: Border.all(color: Ui.line, width: 1.5),
-                  borderRadius: BorderRadius.circular(10),
+                    IconButton(
+                      tooltip: '다음',
+                      icon: const Icon(Icons.chevron_right),
+                      onPressed: () => setState(() => _focused = _format == CalendarFormat.month
+                          ? DateTime(_focused.year, _focused.month + 1, 1)
+                          : _focused.add(const Duration(days: 14))),
+                    ),
+                  ],
                 ),
-                leftChevronIcon: Icon(Icons.chevron_left, color: Ui.text),
-                rightChevronIcon: Icon(Icons.chevron_right, color: Ui.text),
-              ),
-              daysOfWeekStyle: DaysOfWeekStyle(
-                weekdayStyle: TextStyle(fontSize: 12, color: Ui.subtext),
-                weekendStyle: TextStyle(fontSize: 12, color: Ui.red),
-              ),
-              calendarStyle: CalendarStyle(
-                defaultTextStyle: day,
-                weekendTextStyle: weekend,
-                outsideTextStyle: TextStyle(fontSize: 14, color: Ui.ring),
-                todayDecoration: BoxDecoration(color: Ui.accentSoft, shape: BoxShape.circle),
-                todayTextStyle: TextStyle(fontSize: 14, color: Ui.text, fontWeight: FontWeight.w700),
-                selectedDecoration: BoxDecoration(color: Ui.text, shape: BoxShape.circle),
-                selectedTextStyle: TextStyle(fontSize: 14, color: Ui.onText, fontWeight: FontWeight.w700),
-                markerDecoration: BoxDecoration(color: Ui.accent, shape: BoxShape.circle),
-                markerSize: 5,
-                markersMaxCount: 3,
-              ),
-            ),
-          ),
-          AppSection(
-            title: '${DateFormat('M월 d일 EEEE', 'ko_KR').format(_selected)} · 일상·업무',
-            trailing: CountBadge('${schedules.length + tasks.length}'),
-            child: schedules.isEmpty && tasks.isEmpty
-                ? const EmptyHint('일정이 없어요')
-                : Column(children: [
-                    ...schedules.map((s) => ScheduleTile(schedule: s)),
-                    ...tasks.map((t) => TaskTile(task: t, showCategory: true)),
-                  ]),
-          ),
-          if (gameSchedules.isNotEmpty)
-            AppSection(
-              title: '게임 일정',
-              accent: Ui.purple,
-              trailing: CountBadge('${gameSchedules.length}'),
-              child: Column(children: gameSchedules.map((s) => ScheduleTile(schedule: s)).toList()),
-            ),
-          if (mapleEvents.isNotEmpty)
-            AppSection(
-              title: '메이플 이벤트 · 오늘 끝나요',
-              accent: Ui.maple,
-              trailing: CountBadge('${mapleEvents.length}'),
-              child: Column(children: [
-                for (final e in mapleEvents)
-                  ListTile(
-                    dense: true,
-                    leading: Icon(Icons.celebration_outlined, color: Ui.maple),
-                    title: Text(e.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                    subtitle: e.end == null ? null : Text('${DateFormat('HH:mm').format(e.end!)} 종료'),
-                    trailing: Icon(Icons.open_in_new, size: 18, color: Ui.subtext),
-                    onTap: e.url.isEmpty ? null : () => launchUrl(Uri.parse(e.url), mode: LaunchMode.externalApplication),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: SegTabs<CalendarFormat>(
+                    items: const [(CalendarFormat.month, '한 달'), (CalendarFormat.twoWeeks, '2주')],
+                    value: _format == CalendarFormat.week ? CalendarFormat.twoWeeks : _format,
+                    onChanged: (f) => setState(() => _format = f),
                   ),
-              ]),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: TableCalendar<Object>(
+                    locale: 'ko_KR',
+                    firstDay: DateTime(2000),
+                    lastDay: DateTime(2100),
+                    focusedDay: _focused,
+                    calendarFormat: _format,
+                    headerVisible: false,
+                    rowHeight: 56,
+                    daysOfWeekHeight: 26,
+                    weekendDays: const [DateTime.sunday],
+                    availableCalendarFormats: const {CalendarFormat.month: '한 달', CalendarFormat.twoWeeks: '2주'},
+                    selectedDayPredicate: (d) => isSameDay(d, _selected),
+                    eventLoader: (d) => _events(store, maple, d),
+                    onDaySelected: (selected, focused) => setState(() {
+                      _selected = selected;
+                      _focused = focused;
+                    }),
+                    onFormatChanged: (f) => setState(() => _format = f),
+                    onPageChanged: (f) => setState(() => _focused = f),
+                    daysOfWeekStyle: DaysOfWeekStyle(
+                      weekdayStyle: TextStyle(fontSize: 12, color: Ui.subtext, fontWeight: FontWeight.w600),
+                      weekendStyle: TextStyle(fontSize: 12, color: Ui.red, fontWeight: FontWeight.w600),
+                    ),
+                    calendarBuilders: CalendarBuilders<Object>(
+                      defaultBuilder: (_, d, _) => cell(d),
+                      outsideBuilder: (_, d, _) => cell(d, outside: true),
+                      todayBuilder: (_, d, _) => cell(d, today: true, selected: isSameDay(d, _selected)),
+                      selectedBuilder: (_, d, _) => cell(d, selected: true, today: isSameDay(d, now)),
+                      // 날짜 아래 짧은 막대 최대 3개: 일정 blue, 할 일 text, 게임 purple, 메이플 이벤트 maple
+                      markerBuilder: (context, day, events) {
+                        if (events.isEmpty) return null;
+                        final bars = events.take(3).map((e) => e is NexonEvent
+                            ? Ui.maple
+                            : e is Schedule
+                                ? (e.gameId != null ? Ui.purple : Ui.blue)
+                                : Ui.text);
+                        return Positioned(
+                          bottom: 4,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final c in bars)
+                                Container(
+                                  width: 8,
+                                  height: 3,
+                                  margin: const EdgeInsets.symmetric(horizontal: 1),
+                                  decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2)),
+                                ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
+                  child: Wrap(spacing: 14, children: [
+                    for (final (c, l) in [
+                      (Ui.blue, '일정'),
+                      (Ui.text, '할 일 마감'),
+                      if (!store.hideGames) (Ui.purple, '게임'),
+                    ])
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        Container(
+                            width: 12, height: 3, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2))),
+                        const SizedBox(width: 5),
+                        Text(l, style: TextStyle(fontSize: 12, color: Ui.subtext)),
+                      ]),
+                  ]),
+                ),
+                AppSection(
+                  title: DateFormat('M월 d일 EEEE', 'ko_KR').format(_selected),
+                  trailing: SectionLink('+ 일정', onTap: () => showScheduleEditor(context, day: _selected)),
+                  padding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
+                  child: schedules.isEmpty && tasks.isEmpty
+                      ? const EmptyHint('일정이 없어요')
+                      : TodayTimeline(now: ref, schedules: schedules, tasks: tasks, showNow: isToday),
+                ),
+                if (mapleEvents.isNotEmpty)
+                  AppSection(
+                    title: '메이플 이벤트 · 이날 끝나요',
+                    accent: Ui.maple,
+                    child: Column(children: [
+                      for (final e in mapleEvents)
+                        ListTile(
+                          dense: true,
+                          leading: Icon(Icons.celebration_outlined, color: Ui.maple),
+                          title: Text(e.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                          subtitle: e.end == null ? null : Text('${DateFormat('HH:mm').format(e.end!)} 종료'),
+                          trailing: Icon(Icons.open_in_new, size: 18, color: Ui.subtext),
+                          onTap: e.url.isEmpty
+                              ? null
+                              : () => launchUrl(Uri.parse(e.url), mode: LaunchMode.externalApplication),
+                        ),
+                    ]),
+                  ),
+              ],
             ),
-        ],
+          ),
+        ),
       ),
     );
   }

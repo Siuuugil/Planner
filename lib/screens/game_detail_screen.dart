@@ -5,6 +5,7 @@ import '../models/game.dart';
 import '../ui/kit.dart';
 import '../widgets/game_widgets.dart';
 import '../widgets/schedule_widgets.dart';
+import '../widgets/undo.dart';
 
 class GameDetailScreen extends StatelessWidget {
   const GameDetailScreen({super.key, required this.gameId});
@@ -48,7 +49,7 @@ class GameDetailScreen extends StatelessWidget {
             );
             if (ok == true && context.mounted) {
               Navigator.pop(context);
-              store.deleteGame(game);
+              runWithUndo(store, '게임 ${game.name} 삭제', () => store.deleteGame(game), duration: const Duration(seconds: 6));
             }
           },
         ),

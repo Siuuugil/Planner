@@ -554,6 +554,60 @@ class AppStore extends ChangeNotifier {
         for (var i = 0; i < days; i++) ...schedulesOn(DateTime(from.year, from.month, from.day + i)),
       ];
 
+  // ---------------------------------------------------------------- 되돌리기
+
+  /// [action]을 실행하고, 그 때문에 바뀐 레코드(일정·할 일·게임·캐릭터·숙제 기록)만 원래대로 돌리는 함수를 돌려준다.
+  /// 그 사이 다른 기기에서 바뀐 다른 레코드는 건드리지 않는다.
+  void Function() undoable(void Function() action) {
+    final before = _undoSnapshot();
+    action();
+    final after = _undoSnapshot();
+    final touched = {
+      for (final k in {...before.keys, ...after.keys})
+        if (before[k]?.$1 != after[k]?.$1) k,
+    };
+    return () {
+      if (touched.isEmpty) return;
+      for (final k in touched) {
+        final id = k.substring(2);
+        final old = before[k];
+        final j = old == null ? null : jsonDecode(old.$1) as Map<String, dynamic>;
+        switch (k[0]) {
+          case 's':
+            _undoPut(schedules, (e) => e.id == id, j == null ? null : Schedule.fromJson(j), old?.$2);
+          case 't':
+            _undoPut(tasks, (e) => e.id == id, j == null ? null : Task.fromJson(j), old?.$2);
+          case 'g':
+            _undoPut(games, (e) => e.id == id, j == null ? null : Game.fromJson(j), old?.$2);
+          case 'c':
+            _undoPut(characters, (e) => e.id == id, j == null ? null : MapleCharacter.fromJson(j), old?.$2);
+          case 'm':
+            j == null ? marks.remove(id) : marks[id] = DoneMark.fromJson(j);
+        }
+      }
+      commit();
+    };
+  }
+
+  Map<String, (String, int)> _undoSnapshot() => {
+        for (final (i, x) in schedules.indexed) 's:${x.id}': (jsonEncode(x.toJson()), i),
+        for (final (i, x) in tasks.indexed) 't:${x.id}': (jsonEncode(x.toJson()), i),
+        for (final (i, x) in games.indexed) 'g:${x.id}': (jsonEncode(x.toJson()), i),
+        for (final (i, x) in characters.indexed) 'c:${x.id}': (jsonEncode(x.toJson()), i),
+        for (final x in marks.values) 'm:${x.id}': (jsonEncode(x.toJson()), 0),
+      };
+
+  static void _undoPut<T>(List<T> list, bool Function(T) same, T? value, int? at) {
+    final i = list.indexWhere(same);
+    if (value == null) {
+      if (i >= 0) list.removeAt(i);
+    } else if (i >= 0) {
+      list[i] = value;
+    } else {
+      list.insert((at ?? list.length).clamp(0, list.length), value);
+    }
+  }
+
   void upsertSchedule(Schedule s) {
     final i = schedules.indexWhere((e) => e.id == s.id);
     i < 0 ? schedules.add(s) : schedules[i] = s;

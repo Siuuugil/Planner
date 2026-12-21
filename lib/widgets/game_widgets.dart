@@ -9,6 +9,7 @@ import '../models/schedule.dart';
 import '../ui/kit.dart';
 import '../screens/crystal_screen.dart';
 import 'maple_widgets.dart';
+import 'undo.dart';
 
 const gameColors = [
   0xFF5C6BC0,
@@ -72,15 +73,15 @@ class ChoreTile extends StatelessWidget {
               icon: Icon(Icons.schedule, size: 20, color: partyOf(store, chore) == null ? Ui.subtext : Ui.purple),
               onPressed: () => showPartyTimeDialog(context, game, chore),
             ),
-            QuestMark(done: done, onTap: () => store.toggleChore(game, chore)),
+            QuestMark(done: done, onTap: () => checkWithUndo(store, chore.title, !done, () => store.toggleChore(game, chore))),
           ],
         ),
-        onTap: () => store.toggleChore(game, chore),
+        onTap: () => checkWithUndo(store, chore.title, !done, () => store.toggleChore(game, chore)),
         onLongPress: () => showBossChoreEditor(context, game, existing: chore),
       );
     }
     return ListTile(
-      leading: QuestMark(done: done, onTap: () => store.toggleChore(game, chore)),
+      leading: QuestMark(done: done, onTap: () => checkWithUndo(store, chore.title, !done, () => store.toggleChore(game, chore))),
       title: Text(
         chore.title,
         style: done
@@ -91,7 +92,7 @@ class ChoreTile extends StatelessWidget {
         if (showGame) game.name,
         chore.period == ChorePeriod.daily ? '일일 숙제' : '주간 숙제',
       ].join(' · ')),
-      onTap: () => store.toggleChore(game, chore),
+      onTap: () => checkWithUndo(store, chore.title, !done, () => store.toggleChore(game, chore)),
       onLongPress: () => showChoreEditor(context, game, existing: chore),
       trailing: showGame
           ? null
@@ -544,9 +545,12 @@ class _GoalEditorState extends State<_GoalEditor> {
         if (widget.existing != null)
           TextButton(
             onPressed: () {
-              widget.game.goals.remove(widget.existing);
-              widget.game.recomputeCrystals(DateTime.now());
-              StoreScope.read(context).commit();
+              final store = StoreScope.read(context);
+              runWithUndo(store, '목표 ‘${widget.existing!.title}’ 삭제', () {
+                widget.game.goals.remove(widget.existing);
+                widget.game.recomputeCrystals(DateTime.now());
+                store.commit();
+              });
               Navigator.pop(context);
             },
             child: const Text('삭제'),

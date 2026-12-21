@@ -24,4 +24,117 @@
         android:textSize="13sp"
         android:lineSpacingExtra="2dp"
         android:ellipsize="end" />
+    <!-- 동그라미를 누르면 앱을 열지 않고 바로 끝냄 (할 일·숙제, 최대 4줄) -->
+    <LinearLayout
+        android:id="@+id/widget_row0"
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:visibility="gone">
+        <FrameLayout
+            android:id="@+id/widget_check0"
+            android:layout_width="34dp"
+            android:layout_height="34dp">
+            <View
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:background="@drawable/myplanner_widget_check" />
+        </FrameLayout>
+        <TextView
+            android:id="@+id/widget_text0"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="4dp"
+            android:textColor="@color/widget_text"
+            android:textSize="14sp"
+            android:maxLines="1"
+            android:ellipsize="end" />
+    </LinearLayout>
+    <LinearLayout
+        android:id="@+id/widget_row1"
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:visibility="gone">
+        <FrameLayout
+            android:id="@+id/widget_check1"
+            android:layout_width="34dp"
+            android:layout_height="34dp">
+            <View
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:background="@drawable/myplanner_widget_check" />
+        </FrameLayout>
+        <TextView
+            android:id="@+id/widget_text1"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="4dp"
+            android:textColor="@color/widget_text"
+            android:textSize="14sp"
+            android:maxLines="1"
+            android:ellipsize="end" />
+    </LinearLayout>
+    <LinearLayout
+        android:id="@+id/widget_row2"
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:visibility="gone">
+        <FrameLayout
+            android:id="@+id/widget_check2"
+            android:layout_width="34dp"
+            android:layout_height="34dp">
+            <View
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:background="@drawable/myplanner_widget_check" />
+        </FrameLayout>
+        <TextView
+            android:id="@+id/widget_text2"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="4dp"
+            android:textColor="@color/widget_text"
+            android:textSize="14sp"
+            android:maxLines="1"
+            android:ellipsize="end" />
+    </LinearLayout>
+    <LinearLayout
+        android:id="@+id/widget_row3"
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:visibility="gone">
+        <FrameLayout
+            android:id="@+id/widget_check3"
+            android:layout_width="34dp"
+            android:layout_height="34dp">
+            <View
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:background="@drawable/myplanner_widget_check" />
+        </FrameLayout>
+        <TextView
+            android:id="@+id/widget_text3"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="4dp"
+            android:textColor="@color/widget_text"
+            android:textSize="14sp"
+            android:maxLines="1"
+            android:ellipsize="end" />
+    </LinearLayout>
 </LinearLayout>

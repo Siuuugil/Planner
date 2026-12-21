@@ -6,6 +6,7 @@ import '../data/store_scope.dart';
 import '../models/repeat.dart';
 import '../models/schedule.dart';
 import '../ui/kit.dart';
+import 'undo.dart';
 
 class ScheduleTile extends StatelessWidget {
   const ScheduleTile({super.key, required this.schedule, this.showDate = false});
@@ -27,7 +28,7 @@ class ScheduleTile extends StatelessWidget {
     return ListTile(
       leading: CheckCircle(
         value: schedule.done,
-        onChanged: (v) => store.setScheduleDone(schedule, v),
+        onChanged: (v) => checkWithUndo(store, schedule.title, v, () => store.setScheduleDone(schedule, v)),
       ),
       title: Text(
         schedule.title,
@@ -267,13 +268,15 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                 );
                 if (which == null) return;
                 if (which == 'one') {
-                  occ.root.skipDates.add(dayKey(occ.start));
-                  store.commit();
+                  runWithUndo(store, '${DateFormat('M/d').format(occ.start)} ‘${occ.title}’ 뺌', () {
+                    occ.root.skipDates.add(dayKey(occ.start));
+                    store.commit();
+                  });
                 } else {
-                  store.deleteSchedule(occ.root);
+                  runWithUndo(store, '반복 일정 ‘${occ.title}’ 삭제', () => store.deleteSchedule(occ.root));
                 }
               } else {
-                store.deleteSchedule(occ);
+                runWithUndo(store, '일정 ‘${occ.title}’ 삭제', () => store.deleteSchedule(occ));
               }
               if (context.mounted) Navigator.pop(context);
             },

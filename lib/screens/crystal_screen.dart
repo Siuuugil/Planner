@@ -11,6 +11,7 @@ import '../ui/kit.dart';
 import '../widgets/game_widgets.dart';
 import '../widgets/maple_widgets.dart';
 import 'boss_picker_screen.dart';
+import '../widgets/undo.dart';
 
 class CrystalScreen extends StatelessWidget {
   const CrystalScreen({super.key});
@@ -436,9 +437,12 @@ class _GoalPanel extends StatelessWidget {
               physics: const NeverScrollableScrollPhysics(),
               buildDefaultDragHandles: false,
               onReorderItem: (from, to) {
-                g.moveCrystalGoal(from, to);
-                g.recomputeCrystals(now);
-                StoreScope.read(context).commit();
+                final store = StoreScope.read(context);
+                runWithUndo(store, '목표 순서 바꿈', () {
+                  g.moveCrystalGoal(from, to);
+                  g.recomputeCrystals(now);
+                  store.commit();
+                });
               },
               children: [
                 for (final (i, goal) in goals.indexed)

@@ -7,6 +7,7 @@ import '../models/repeat.dart';
 import '../models/task.dart';
 import '../ui/kit.dart';
 import 'schedule_widgets.dart' show RepeatPicker;
+import 'undo.dart';
 
 String dueLabel(DateTime due) {
   final now = DateTime.now();
@@ -45,7 +46,7 @@ class TaskTile extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(6, 4, 14, 4),
         child: Row(
           children: [
-            CheckCircle(value: task.done, onChanged: (v) => store.setTaskDone(task, v)),
+            CheckCircle(value: task.done, onChanged: (v) => checkWithUndo(store, task.title, v, () => store.setTaskDone(task, v))),
             const SizedBox(width: 4),
             Expanded(
               child: Column(
@@ -323,7 +324,9 @@ class _TaskEditorState extends State<_TaskEditor> {
                       icon: const Icon(Icons.delete_outline, size: 18),
                       label: const Text('삭제'),
                       onPressed: () {
-                        StoreScope.read(context).deleteTask(widget.existing!);
+                        final t = widget.existing!;
+                        final store = StoreScope.read(context);
+                        runWithUndo(store, '할 일 ‘${t.title}’ 삭제', () => store.deleteTask(t));
                         Navigator.pop(context);
                       },
                     ),

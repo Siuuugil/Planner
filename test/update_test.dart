@@ -12,6 +12,13 @@ void main() {
     })!;
     expect((r.build, r.zipUrl), (72, 'https://x/zip'));
     expect(parseLatestRelease({'body': '번호 없음', 'assets': []}), isNull);
+    final apk = releaseAsset({
+      'body': '(#72)',
+      'assets': [
+        {'name': 'MyPlanner.apk', 'browser_download_url': 'https://x/apk'},
+      ],
+    }, 'MyPlanner.apk')!;
+    expect((apk.build, apk.url), (72, 'https://x/apk'));
   });
 
   test('업데이트 스크립트: 앱이 꺼질 때까지 기다렸다 덮어쓰고 다시 켬, 작은따옴표 경로도 안전', () {

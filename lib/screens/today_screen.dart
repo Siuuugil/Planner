@@ -12,6 +12,7 @@ import '../widgets/schedule_widgets.dart';
 import '../widgets/task_widgets.dart';
 import '../widgets/app_chrome.dart';
 import 'ai_screen.dart';
+import '../widgets/undo.dart';
 
 /// A안 오늘: 제목("남은 일 N개") → '지금' 카드(다음 일정·하루 막대·작은 숫자 3칸) → 비서 한 줄 힌트
 /// → 오늘 타임라인 → 퀘스트 판(게임, 회사 모드면 숨김)
@@ -403,7 +404,7 @@ class _TimelineRow extends StatelessWidget {
       bar: game != null ? Ui.purple : Ui.blue,
       done: s.done,
       past: past,
-      onCheck: (v) => store.setScheduleDone(s, v),
+      onCheck: (v) => checkWithUndo(store, s.title, v, () => store.setScheduleDone(s, v)),
       onTap: (ctx) => showScheduleEditor(ctx, existing: s),
     );
   }
@@ -423,7 +424,7 @@ class _TimelineRow extends StatelessWidget {
       ].join(' · '),
       bar: Ui.line,
       done: t.done,
-      onCheck: (v) => store.setTaskDone(t, v),
+      onCheck: (v) => checkWithUndo(store, t.title, v, () => store.setTaskDone(t, v)),
       onTap: (ctx) => showTaskEditor(ctx, t.category, existing: t),
     );
   }

@@ -80,7 +80,54 @@ void main() {
     store.tasks.add(Task(id: 't', title: '보고서', category: TaskCategory.work, due: DateTime(2026, 11, 23)));
     final (title, body) = widgetSummary(store, now);
     expect(title, '11/23 (월) · 일정 1 · 할 일 1');
-    expect(body, '15:00  회의\n📜 보고서');
+    expect(body, '15:00  회의');
+    expect(widgetItems(store, now), [
+      {'i': 't|t', 't': '보고서'}
+    ]);
+  });
+
+  test('홈 위젯 동그라미: 할 일·숙제를 끝내고, 다시 눌러도 풀리지 않음', () async {
+    SharedPreferences.setMockInitialValues({});
+    final now = DateTime(2026, 11, 23, 9);
+    final store = AppStore(await SharedPreferences.getInstance(), clock: () => now);
+    store.tasks.add(Task(id: 't', title: '보고서', category: TaskCategory.work, due: DateTime(2026, 11, 23)));
+    store.games.add(Game(id: 'g', name: '메이플스토리', resetHour: 0, chores: [Chore(id: 'c', title: '몬스터 파크', period: ChorePeriod.daily)]));
+    expect(widgetItems(store, now).map((e) => e['i']), ['t|t', 'c|g|c']);
+    expect(applyWidgetCheck(store, 't|t', now), isTrue);
+    expect(applyWidgetCheck(store, 'c|g|c', now), isTrue);
+    expect(store.tasks.single.done, isTrue);
+    expect(store.games.single.isChoreDone(store.games.single.chores.single, now), isTrue);
+    expect(applyWidgetCheck(store, 'c|g|c', now), isFalse);
+    expect(store.games.single.isChoreDone(store.games.single.chores.single, now), isTrue);
+    expect(applyWidgetCheck(store, 'x|없음', now), isFalse);
+    expect(widgetItems(store, now), isEmpty);
+  });
+
+  test('되돌리기: 바뀐 레코드만 원래대로 (삭제·완료·숙제 기록)', () async {
+    SharedPreferences.setMockInitialValues({});
+    final now = DateTime(2026, 11, 23, 9);
+    final store = AppStore(await SharedPreferences.getInstance(), clock: () => now);
+    store.tasks.addAll([
+      Task(id: 'a', title: '첫째', category: TaskCategory.work),
+      Task(id: 'b', title: '둘째', category: TaskCategory.work),
+    ]);
+    store.games.add(Game(id: 'g', name: '메이플스토리', resetHour: 0, chores: [Chore(id: 'c', title: '몬스터 파크', period: ChorePeriod.daily)]));
+    store.commit();
+    final undoDel = store.undoable(() => store.deleteTask(store.tasks.first));
+    expect(store.tasks.map((t) => t.id), ['b']);
+    store.tasks.single.title = '다른 기기에서 고침';
+    undoDel();
+    expect(store.tasks.map((t) => t.id), ['a', 'b']);
+    expect(store.tasks[1].title, '다른 기기에서 고침');
+    final undoDone = store.undoable(() => store.setTaskDone(store.tasks.first, true));
+    expect(store.tasks.first.done, isTrue);
+    undoDone();
+    expect(store.tasks.first.done, isFalse);
+    final g = store.games.single;
+    final undoChore = store.undoable(() => store.toggleChore(g, g.chores.single));
+    expect(g.isChoreDone(g.chores.single, now), isTrue);
+    undoChore();
+    expect(store.games.single.isChoreDone(store.games.single.chores.single, now), isFalse);
   });
 
   test('메이플 게임 자동 생성은 모든 기기에서 같은 id (중복 방지)', () async {

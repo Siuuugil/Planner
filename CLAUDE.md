@@ -58,7 +58,8 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
 - 음성: 폰·웹 음성 인식(`speech_to_text`) + 읽기(`flutter_tts`), PC의 '내 목소리'는 `voice_server/`.
 - 🎤 말로 바로 추가는 AI 없이 `lib/ai/quick_parse.dart` `parseQuickKorean`(오늘·내일·요일·N월 N일·오전/오후 N시 반, "까지"=할 일) → `lib/screens/voice_add.dart`.
 - 주간 정산 `weeklySettlement`(`lib/notify/reminders.dart`): 폰 알림 + PC `Autopilot.settle`이 `event`로.
-- Android 홈 위젯: `lib/data/home_widget_sync.dart`(`home_widget`, `w_title`·`w_body`) → `android/.../MyPlannerWidget.kt`, 레이아웃 `res/layout/myplanner_widget.xml`.
+- Android 홈 위젯: `lib/data/home_widget_sync.dart`(`home_widget`, `w_title`·`w_body`·체크 줄 `w_items` `[{i, t}]`) → `android/.../MyPlannerWidget.kt`, 레이아웃 `res/layout/myplanner_widget.xml`. 동그라미를 누르면 앱을 열지 않고 `myplanner://check?i=t|<할 일 id>` 또는 `c|<게임 id>|<숙제 id>` → 백그라운드 `widgetCheckCallback`: 앱이 켜져 있으면 `IsolateNameServer` 포트로 넘기고, 꺼져 있으면 `w_queue`에 쌓아 다음 `push()`(켤 때·돌아올 때)가 `applyWidgetCheck`로 반영 (이미 끝난 건 그대로).
+- Android 폰 업데이트 알림 `lib/data/phone_update.dart` `PhoneUpdate`: 켤 때·돌아올 때(6시간에 한 번) `latest` 릴리스의 `MyPlanner.apk`(`releaseAsset`)와 `BUILD_ID` 비교 → 스낵바 '받기'·설정 → 화면에서 브라우저로 APK 받기. APK 이름도 바꾸지 말 것.
 - AI 자동 실행 `lib/ai/autopilot.dart`(PC, 1분마다 확인): 정한 시각 이후 하루 한 번 오늘 계획 → `event`. 대화 말투(비서·친구·연인)는 `AiService.persona`, 대화 모델(빠르게 haiku·보통 sonnet·기본)은 `AiService.chatModel` (CLI `--model`, 대화에만). CLI는 `--strict-mcp-config`로 사용자 MCP 서버를 안 띄운다(속도).
 - '내 목소리' 엔진은 둘 (`MyVoice.engine`, 기기별): `server` = `voice_server/`, `voicestudio` = VoiceStudio 앱의 ElevenLabs 호환 로컬 API (`127.0.0.1:3900/elevenlabs/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128`, 키는 `xi-api-key`, 이 기기 prefs에만).
 - **`voice_server/`**: 앱과 따로 도는 PC용 Python 서버 (`127.0.0.1:9800`, GPT-SoVITS api_v2 또는 Qwen3-TTS). CI는 빌드하지 않음. 테스트는 `cd voice_server && python -m unittest test_server.py`. 설치·학습 보조 스크립트(`install_windows.ps1`, `setup_voice.py`, `asr_korean.py`, `fix_korean_mecab.py`)도 여기.
@@ -74,8 +75,9 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
 
 ## 화면
 
-- **디자인은 A안 (2026-12)**: 정본 `docs/design/A안-적용-가이드.md` + `docs/design/A안-프로토타입.html`(브라우저로 열어 눌러 보기). 글꼴 Pretendard(`assets/fonts/`, SIL OFL), 숫자는 `Ui.tabular`.
+- **디자인은 A안 (2026-12)**: 정본 `docs/design/A안-적용-가이드.md` + `docs/design/A안-프로토타입.html`(브라우저로 열어 눌러 보기). 글꼴 Pretendard(`assets/fonts/`, SIL OFL, `tool/subset_fonts.py`로 KS X 1001 한글 2,350자 + `lib/`·`test/`의 한글만 남김 — 드문 음절은 기기 글꼴로 그려짐. 원본에서 다시 만들 때 이 스크립트), 숫자는 `Ui.tabular`.
   - 공통 틀: 아래 입력창 `CommandBar`(누르면 추가 시트 `showAddSheet`) + 탭, 각 화면 제목 `ScreenHeader` + 내 메뉴 `MeButton`/`showMeSheet`(회사 모드·수집함·비서·통계·설정·동기화) — `lib/widgets/app_chrome.dart`.
+  - 되돌리기: `AppStore.undoable(action)`이 그 동작으로 바뀐 레코드(일정·할 일·게임·캐릭터·숙제 기록)만 되돌리는 함수를 돌려준다. 화면은 `lib/widgets/undo.dart` `runWithUndo`(스낵바)·`checkWithUndo`(끝낼 때만). 삭제·완료·숙제 체크·목표 순서/삭제에 씀.
   - 부품(`lib/ui/kit.dart`): `SegTabs`, `Tag`, `GroupHeader`, `SectionLink`, `QuestCard`·`QuestGauge`(게임 영역 quest 판), `MiniStat`, `CheckCircle`(26, `gold`), `AppSection`(제목은 카드 바깥 위).
   - 메이플 장비는 **메이플 공식 장비창 배치 그대로**(`EquipGrid`), 보스 줄엔 **보스 사진**(`BossIcon`, `assets/bosses/`)을 꼭 보여 준다.
   - 설정은 7묶음(`SettingsScreen(group:)`: view·noti·ai·voice·game·pc·backup), 비서는 세그먼트(`AiScreen(initialTab:)`), PC 1180px 이상은 오늘 탭 오른쪽에 이번 주 + 비서 대화.

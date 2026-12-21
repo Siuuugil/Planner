@@ -1,14 +1,23 @@
 /// GitHub "latest" 릴리스에서 빌드 번호와 Windows zip 주소 꺼내기 (자동 업데이트용, 순수 함수)
 ({int build, String zipUrl})? parseLatestRelease(Map<String, dynamic> j) {
+  final r = releaseAsset(j, 'MyPlanner-windows.zip');
+  return r == null ? null : (build: r.build, zipUrl: r.url);
+}
+
+/// 릴리스 본문의 `(#빌드번호)`와 [name] 파일 주소 (폰은 `MyPlanner.apk`)
+({int build, String url})? releaseAsset(Map<String, dynamic> j, String name) {
   final m = RegExp(r'\(#(\d+)\)').firstMatch('${j['body'] ?? ''}');
   if (m == null) return null;
   for (final a in (j['assets'] as List? ?? [])) {
-    if (a is Map && a['name'] == 'MyPlanner-windows.zip' && a['browser_download_url'] is String) {
-      return (build: int.parse(m[1]!), zipUrl: a['browser_download_url'] as String);
+    if (a is Map && a['name'] == name && a['browser_download_url'] is String) {
+      return (build: int.parse(m[1]!), url: a['browser_download_url'] as String);
     }
   }
   return null;
 }
+
+/// 최신 릴리스 정보 주소 (PC·폰 업데이트 확인 공통)
+const latestReleaseApi = 'https://api.github.com/repos/Siuuugil/planner/releases/tags/latest';
 
 /// 내려받은 zip을 앱 폴더에 덮어쓰고 다시 켜는 PowerShell 스크립트 (앱이 꺼질 때까지 기다림).
 /// 실패하면 로그를 남기고 원래 앱을 다시 켠다.

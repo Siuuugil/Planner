@@ -14,6 +14,7 @@ import 'config.dart';
 import 'data/app_store.dart';
 import 'data/capture.dart';
 import 'data/home_widget_sync.dart';
+import 'data/phone_update.dart';
 import 'desktop/desktop_shell.dart';
 import 'data/store_scope.dart';
 import 'data/sync_service.dart';
@@ -111,6 +112,8 @@ Future<void> main(List<String> args) async {
   Timer.periodic(const Duration(hours: 6), (_) => runAutoBackup(store));
   runApp(MyPlannerApp(
       store: store, sync: sync, notify: notify, maple: maple, ai: ai, voice: voice, myVoice: myVoice, desktop: desktop, autopilot: autopilot, theme: theme));
+  // Android: 새 APK가 있으면 알림 (켤 때·돌아올 때)
+  PhoneUpdate.instance.start();
   maple.refreshStale();
   if (maple.hasKey) unawaited(maple.loadEvents().then((_) {}, onError: (_) {}));
 }

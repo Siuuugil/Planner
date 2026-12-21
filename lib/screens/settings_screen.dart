@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config.dart';
 import '../data/app_store.dart';
 import '../data/backup_file.dart';
+import '../data/phone_update.dart';
 import '../data/store_scope.dart';
 import '../desktop/desktop_shell.dart';
 import '../ui/theme_controller.dart';
@@ -147,8 +148,31 @@ class _ViewPanel extends StatelessWidget {
             value: StoreScope.of(context).hideGames,
             onChanged: (v) => StoreScope.read(context).hideGames = v,
           ),
+          if (PhoneUpdate.supported) const _PhoneUpdateTile(),
         ]),
       );
+}
+
+/// Android: 새 APK 확인·받기
+class _PhoneUpdateTile extends StatelessWidget {
+  const _PhoneUpdateTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final u = PhoneUpdate.instance;
+    return ListenableBuilder(
+      listenable: u,
+      builder: (context, _) => ListTile(
+        leading: Icon(u.hasUpdate ? Icons.system_update : Icons.verified_outlined,
+            color: u.hasUpdate ? Ui.accent : Ui.subtext),
+        title: Text(u.hasUpdate ? '새 버전 #${u.latestBuild} (지금 #${u.currentBuild})' : '앱 업데이트'),
+        subtitle: Text(u.status ?? '켤 때와 앱으로 돌아올 때 새 버전을 확인해요. 받기를 누르면 APK를 내려받아 설치해요'),
+        trailing: u.hasUpdate
+            ? FilledButton(onPressed: u.download, child: const Text('받기'))
+            : TextButton(onPressed: () => u.check(), child: const Text('확인')),
+      ),
+    );
+  }
 }
 
 /// PC 앱: 업데이트 · 트레이 · 자동 실행 · 음성 서버

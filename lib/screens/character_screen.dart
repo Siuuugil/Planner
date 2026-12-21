@@ -11,6 +11,7 @@ import '../ui/growth_chart.dart';
 import '../ui/kit.dart';
 import '../widgets/game_widgets.dart';
 import '../widgets/maple_widgets.dart';
+import '../widgets/undo.dart';
 
 /// 캐릭터 상세: 정보 카드, 성장 그래프, 연결된 목표, 주요 스탯, 장비.
 class CharacterScreen extends StatelessWidget {
@@ -667,7 +668,7 @@ Future<bool> confirmDeleteCharacter(BuildContext context, MapleCharacter c) asyn
     ),
   );
   if (ok != true) return false;
-  store.deleteCharacter(c);
+  runWithUndo(store, '캐릭터 ${c.name} 삭제', () => store.deleteCharacter(c), duration: const Duration(seconds: 6));
   return true;
 }
 

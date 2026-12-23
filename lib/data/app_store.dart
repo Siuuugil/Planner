@@ -10,6 +10,7 @@ import '../models/game.dart';
 import '../models/maple_character.dart';
 import '../models/schedule.dart';
 import '../models/task.dart';
+import '../models/village_ask.dart';
 import 'sync_row.dart';
 
 final _rand = Random();
@@ -51,6 +52,15 @@ class AppStore extends ChangeNotifier {
 
   /// 앱에 남겨 둘 최근 수집 개수
   static const maxCaptures = 50;
+
+  /// 🏘 마을에 묻기 (id → 질문·답). [captures]처럼 [_known]에 넣지 않는다 (답은 PC 마을이 채움)
+  final Map<String, VillageAsk> asks = {};
+
+  /// 앱에 남겨 둘 최근 묻기 개수
+  static const maxAsks = 30;
+
+  /// PC 마을이 알려 준 주민 (마을 id → 주민들)
+  final Map<String, List<VillageResident>> villageDirectory = {};
 
   /// AI가 만든 계획·리포트·답변 (최근 것이 앞)
   final List<AiNote> notes = [];
@@ -101,6 +111,15 @@ class AppStore extends ChangeNotifier {
       for (final e in (j['marks'] as List? ?? [])) {
         final m = DoneMark.fromJson(e as Map<String, dynamic>);
         marks[m.id] = m;
+      }
+      for (final e in (j['asks'] as List? ?? [])) {
+        final a = VillageAsk.fromJson(e as Map<String, dynamic>);
+        asks[a.id] = a;
+      }
+      for (final e in ((j['villageDirectory'] as Map?) ?? {}).entries) {
+        villageDirectory['${e.key}'] = [
+          for (final x in (e.value as List? ?? [])) ?VillageResident.fromJson(x),
+        ];
       }
     }
     _migrateLegacyChecks();
@@ -255,6 +274,8 @@ class AppStore extends ChangeNotifier {
         'marks': marks.values.map((m) => m.toJson()).toList(),
         'notes': notes.map((n) => n.toJson()).toList(),
         'captures': captures.values.map((c) => c.toJson()).toList(),
+        'asks': asks.values.map((a) => a.toJson()).toList(),
+        'villageDirectory': villageDirectory.map((k, v) => MapEntry(k, v.map((r) => r.toJson()).toList())),
       }),
     );
     _prefs.setString(
@@ -283,6 +304,10 @@ class AppStore extends ChangeNotifier {
     for (final r in rows) {
       if (r.kind == 'inbox') {
         changed |= _applyCapture(r);
+        continue;
+      }
+      if (r.kind == 'ask') {
+        changed |= _applyAsk(r);
         continue;
       }
       // 이 버전이 모르는 종류(event 등 다른 앱이 쓰는 행)는 건드리지 않는다.
@@ -380,6 +405,63 @@ class AppStore extends ChangeNotifier {
     );
     _trimCaptures();
     return true;
+  }
+
+  /// 서버의 `ask` 행 → 묻기 목록 / 주민 목록(`ask:directory:<마을>`). 바뀌었으면 true
+  bool _applyAsk(SyncRow r) {
+    if (r.id.startsWith('ask:directory:')) {
+      final village = r.id.substring('ask:directory:'.length);
+      final list = r.deleted ? null : r.data?['residents'];
+      if (list is! List) return villageDirectory.remove(village) != null;
+      villageDirectory[village] = [for (final x in list) ?VillageResident.fromJson(x)];
+      return true;
+    }
+    final old = asks[r.id];
+    if (old != null && !r.updatedAt.isAfter(old.updatedAt)) return false;
+    if (r.deleted || r.data == null) return asks.remove(r.id) != null;
+    final a = VillageAsk.fromRow(r.id, r.data!, r.updatedAt);
+    if (a == null) return false;
+    if (old == null && asks.length >= maxAsks && !asks.values.any((x) => x.at.isBefore(a.at))) return false;
+    asks[r.id] = a;
+    _trimAsks();
+    return true;
+  }
+
+  void _trimAsks() {
+    if (asks.length <= maxAsks) return;
+    recentAsks.skip(maxAsks).map((a) => a.id).toList().forEach(asks.remove);
+  }
+
+  /// 최근 묻기 (최근 것이 앞)
+  List<VillageAsk> get recentAsks => asks.values.toList()..sort((a, b) => b.at.compareTo(a.at));
+
+  /// 마을 주민들 (대리인 먼저, 그다음 이름 순)
+  List<VillageResident> get villageResidents => [
+        for (final l in villageDirectory.values) ...l,
+      ]..sort((a, b) => a.leader != b.leader ? (a.leader ? -1 : 1) : a.name.compareTo(b.name));
+
+  /// 🏘 마을 주민에게 묻기: `ask` 행을 올린다. [to]가 빈 값이면 마을 대리인(교황)이 답한다.
+  /// 앱은 쓰기만 하고, 답(status·answer)은 PC 마을이 같은 행에 채운다. 비어 있으면 null
+  VillageAsk? addAsk(String text, {String to = '', String toName = ''}) {
+    final t = text.trim();
+    if (t.isEmpty) return null;
+    final now = _clock().toUtc();
+    final body = t.length > 4000 ? t.substring(0, 4000) : t;
+    final row = SyncRow(
+      id: newId(),
+      kind: 'ask',
+      data: {'to': to, if (toName.isNotEmpty) 'toName': toName, 'text': body, 'source': 'planner', 'at': now.toIso8601String()},
+      deleted: false,
+      updatedAt: now,
+    );
+    pending[row.id] = row;
+    final a = VillageAsk.fromRow(row.id, row.data!, now)!;
+    asks[a.id] = a;
+    _trimAsks();
+    _save();
+    notifyListeners();
+    onLocalChange?.call();
+    return a;
   }
 
   void _trimCaptures() {
@@ -529,6 +611,8 @@ class AppStore extends ChangeNotifier {
     marks.clear();
     notes.clear();
     captures.clear();
+    asks.clear();
+    villageDirectory.clear();
     _known.clear();
     _stamps.clear();
     pending.clear();

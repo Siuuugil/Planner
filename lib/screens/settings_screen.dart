@@ -856,6 +856,13 @@ class _AutopilotPanelState extends State<_AutopilotPanel> {
             onChanged: (v) => setState(() => ap.sendEvent = v),
           ),
           SwitchListTile(
+            title: const Text('🏰 마을 아침 칙서에 합치기'),
+            subtitle: const Text('브리핑을 따로 보내지 않고 PC 마을의 아침 칙서 한 통에 넣어요 (비서 계획·시간표·숙제·보스). '
+                '칙서는 브리핑을 최대 1시간 반 기다려요 — 브리핑 시각을 칙서보다 조금 이르게 두면 좋아요'),
+            value: ap.mergeDecree,
+            onChanged: ap.briefing ? (v) => setState(() => ap.mergeDecree = v) : null,
+          ),
+          SwitchListTile(
             title: const Text('🛡️ 주간 정산도 보내기'),
             subtitle: const Text('초기화 전날 저녁 8시, 안 잡은 보스·놓칠 메소·메소 목표가 며칠 밀리는지 (폰 앱 알림과 별개)'),
             value: ap.settleEvent,

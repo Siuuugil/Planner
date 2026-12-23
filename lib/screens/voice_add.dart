@@ -10,6 +10,7 @@ import '../ui/kit.dart';
 import '../ai/ai_service.dart' show QuickItem;
 import '../widgets/schedule_widgets.dart';
 import '../widgets/task_widgets.dart';
+import 'ai_screen.dart';
 import 'chat_screen.dart';
 
 /// 🎤 말로 바로 추가 (예전 이름): 추가 시트를 마이크를 켠 채로 연다
@@ -41,6 +42,8 @@ Future<void> showAddSheet(BuildContext context, {bool listen = false}) async {
       ));
     case 'ask':
       nav.push(MaterialPageRoute(builder: (_) => ChatScreen(initial: text)));
+    case 'village':
+      nav.push(MaterialPageRoute(builder: (_) => AiScreen(initialTab: 4, villageText: text)));
     case 'capture':
       store.addCapture(text);
       messenger.showSnackBar(const SnackBar(content: Text('📥 수집함에 넣었어요'), duration: Duration(seconds: 2)));
@@ -89,7 +92,7 @@ class _AddSheetState extends State<_AddSheet> {
 
   void _done(String action) {
     final t = _ctrl.text.trim();
-    if (t.isEmpty && action != 'schedule' && action != 'task') return;
+    if (t.isEmpty && action != 'schedule' && action != 'task' && action != 'village') return;
     Navigator.pop(context, (action, t));
   }
 
@@ -227,6 +230,10 @@ class _AddSheetState extends State<_AddSheet> {
                       label: Text(ex),
                       onPressed: () => setState(() => _ctrl.text = ex),
                     ),
+                  ActionChip(
+                    label: const Text('🏘 마을에 묻기'),
+                    onPressed: () => _done('village'),
+                  ),
                   ActionChip(
                     avatar: Icon(Icons.event_outlined, size: 16, color: Ui.subtext),
                     label: const Text('일정 자세히'),

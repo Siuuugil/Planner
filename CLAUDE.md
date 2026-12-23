@@ -21,6 +21,7 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
 |---|---|---|
 | `schedule` `game` `task` `maple` `mark` `ai` | MyPlanner | 앱 데이터 (모델별 `toJson()`) |
 | `inbox` | MyPlanner가 쓰고, 목록으로 **보여주기만** | 📥 수집: `data = { text, source: 'planner', at: <ISO> }`. PC 마을이 디스코드 DM(할 일로 / 마을 서재로 / 버리기)으로 처리한 뒤 `deleted: true` + 새 `updated_at` (앱은 이걸 '처리됨'으로 표시). 앱은 inbox 행을 수정·삭제하지 않는다 |
+| `ask` | MyPlanner가 쓰고, 답을 **보여주기만** | 🏘 마을에 묻기: `data = { to, toName?, text, source: 'planner', at }` (`AppStore.addAsk`, `to` 빈 값 = 교황). PC 마을이 같은 행에 `status`·`answer`·`answeredAt`·`error`를 채운다. `applyRemote` → `_applyAsk`로 `asks`(최근 `maxAsks` 30개)에. id `ask:directory:<마을 id>`는 PC 마을이 올리는 주민 목록 → `villageDirectory`. 앱은 ask 행을 수정·삭제하지 않는다, `_known`에도 안 넣음. 화면 `lib/screens/village_ask_screen.dart`(비서 "마을" 칸, 추가 시트 "🏘 마을에 묻기") |
 | `event` | PC 마을이 처리, MyPlanner도 **쓰기만** | 폰 푸시 + 디스코드 DM 알림 `{ title, body, url, source: 'planner', at }`. PC 마을이 보내고 `deleted: true`. 앱은 `AppStore.addEvent`로 아침 브리핑·주간 리포트·(선택) 폰 질문 답 알림을 보냄. 앱의 `applyRemote`는 event를 무시 |
 
 규칙:
@@ -46,9 +47,9 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
 ### 그 밖의 공유 자원
 
 - **Supabase Storage `voice` 버킷** (비공개, 최대 5MB, mp3/wav): AI 답을 '내 목소리'로 만든 음성. 경로 `<user_id>/<노트 id>.mp3`, RLS로 본인 폴더만. 재생은 서명 URL(10분). 대화를 지우면 파일도 지움 (`AiService.deleteChats`·`deleteChatPart`). PC 앱이 켠 지 1분 뒤 어느 노트에도 안 쓰이는 파일을 정리한다 (SQL로는 storage 파일을 못 지움 — Storage API만).
-- **`ai` 행 type `auto`** (id `auto:<날짜>`): 그날 AI 자동 실행을 잡은 PC 표시 (`by`·`claimedAt`, 여러 PC 중 한 대만). 주간 정산 event를 보낸 표시는 id `settle:<게임 id>:<주 키>`. 화면엔 안 보임.
+- **`ai` 행 type `auto`** (id `auto:<날짜>`): 그날 AI 자동 실행을 잡은 PC 표시 (`by`·`claimedAt`, 여러 PC 중 한 대만). id `brief:<날짜>`(같은 type `auto`, `body` = 긴 브리핑 `briefingText(full: true)`): 설정 "마을 아침 칙서에 합치기"(`Autopilot.mergeDecree`, `auto_merge_decree`)를 켜면 브리핑 event 대신 이걸 남기고 PC 마을 칙서가 읽어 한 통으로 보낸다 (llm-wiki `plannerBrief`, 요즘 오던 브리핑이 없으면 칙서 시각부터 1시간 반까지 기다림). 주간 정산 event를 보낸 표시는 id `settle:<게임 id>:<주 키>`. 화면엔 안 보임.
 - **`ai` 행 type `memory`** (id `mem:<시각>`, `title` = 한 줄): AI 대화 기억. 대화 답 JSON의 `remember`로 쌓이고(최대 40개) 대화·오늘 계획 프롬프트에 `[기억]`으로 들어간다. 설정에서 보기·지우기.
-- DB에는 다른 앱이 쓰는 kind `ask`(PC 마을 주민에게 묻기)도 있다 — 앱은 무시. `inbox` 행에는 PC 마을이 DM을 보낸 뒤 `announced: true`가 붙는다 (버튼을 누르기 전까지 `deleted`는 false).
+- `inbox` 행에는 PC 마을이 DM을 보낸 뒤 `announced: true`가 붙는다 (버튼을 누르기 전까지 `deleted`는 false).
 - 대화 한쪽만 지우면 `title`(내 말) 또는 `body`(답)를 빈 글로 저장, 둘 다 비면 행을 지운다.
 - **`ai` 행의 대화 상태** (`AiNote.status`): 폰·웹은 질문을 `{type:'chat', status:'pending'}`로 쓰고, PC 앱이 `'working'`으로 잡은 뒤 답을 채우며 `status`를 지운다 (`null` = 답 완료, `'error'` = 실패). 내 목소리를 쓰면 글 답을 먼저 `'voice'`로 저장하고(글은 보이되 아직 안 읽음), 음성이 붙으면 `null`. 여러 PC가 켜져 있으면 `by`(기기 id)로 한 대만 답한다. 다른 앱이 `ai` 행을 읽을 때 이 값을 참고.
 

@@ -7,13 +7,17 @@ import '../data/store_scope.dart';
 import '../models/ai_note.dart';
 import '../ui/kit.dart';
 import 'chat_screen.dart';
+import 'village_ask_screen.dart';
 
-/// A안 비서: 위 바 + 연결 상태 한 줄, 세그먼트 [대화 | 오늘 계획 | 리포트 | 코치]로 AI 기능을 한 곳에
+/// A안 비서: 위 바 + 연결 상태 한 줄, 세그먼트 [대화 | 오늘 계획 | 리포트 | 코치 | 마을]로 AI 기능을 한 곳에
 class AiScreen extends StatefulWidget {
-  const AiScreen({super.key, this.initialTab = 0});
+  const AiScreen({super.key, this.initialTab = 0, this.villageText = ''});
 
-  /// 0 대화, 1 오늘 계획, 2 리포트, 3 코치
+  /// 0 대화, 1 오늘 계획, 2 리포트, 3 코치, 4 마을에 묻기
   final int initialTab;
+
+  /// 마을에 묻기 입력칸에 미리 넣을 글
+  final String villageText;
 
   @override
   State<AiScreen> createState() => _AiScreenState();
@@ -53,7 +57,7 @@ class _AiScreenState extends State<AiScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: SegTabs<int>(
-                  items: const [(0, '대화'), (1, '오늘 계획'), (2, '리포트'), (3, '코치')],
+                  items: const [(0, '대화'), (1, '오늘 계획'), (2, '리포트'), (3, '코치'), (4, '마을')],
                   value: _tab,
                   onChanged: (v) => setState(() => _tab = v),
                 ),
@@ -72,6 +76,7 @@ class _AiScreenState extends State<AiScreen> {
                   0 => const ChatScreen(embedded: true),
                   1 => list([_PlanSection(ai: pc), if (pc != null) _QuickAddSection(pc)]),
                   2 => list([_ReportSection(ai: pc)]),
+                  4 => VillageAskPanel(initial: widget.villageText),
                   _ => list([
                       if (pc == null)
                         const AppSection(

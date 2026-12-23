@@ -231,6 +231,37 @@ void main() {
     expect((await open()).recentCaptures.single.done, isTrue);
   });
 
+  test('🏘 마을에 묻기: ask 행으로 올리고, 마을이 채운 답·주민 목록을 받는다 (앱은 고치거나 지우지 않음)', () async {
+    final store = await open();
+    expect(store.addAsk('  '), isNull);
+    final a = store.addAsk('  배포 전에 확인할 것?  ', to: 'outi', toName: '아웃이')!;
+    final row = store.pending[a.id]!;
+    expect(row.kind, 'ask');
+    expect(row.data, {'to': 'outi', 'toName': '아웃이', 'text': '배포 전에 확인할 것?', 'source': 'planner', 'at': now.toIso8601String()});
+    // 다른 변경이 묻기를 삭제로 바꾸지 않는다
+    store.upsertSchedule(sched('a', '레이드'));
+    expect(store.pending[a.id]!.deleted, isFalse);
+    store.markPushed(store.pending.values.toList());
+    expect(store.pending, isEmpty);
+
+    store.applyRemote([
+      SyncRow(id: a.id, kind: 'ask', data: {...row.data!, 'status': 'answered', 'answer': '테스트 먼저요', 'answeredAt': now.toIso8601String()}, deleted: false, updatedAt: now.add(const Duration(minutes: 1))),
+      SyncRow(id: 'ask:directory:home', kind: 'ask', data: {'status': 'directory', 'residents': [
+        {'id': 'ari', 'name': '아리', 'role': '교황', 'village': 'home', 'leader': true},
+        {'id': 'dodam', 'name': '도담', 'role': '사서', 'village': 'home'},
+      ]}, deleted: false, updatedAt: now),
+    ]);
+    final got = store.recentAsks.single;
+    expect((got.answered, got.answer, got.toName), (true, '테스트 먼저요', '아웃이'));
+    expect(store.villageResidents.map((r) => r.name), ['아리', '도담']);
+    expect(store.recentAsks.any((x) => x.id.startsWith('ask:directory')), isFalse);
+    store.commit();
+    expect(store.pending, isEmpty); // 받은 답을 다시 올리지 않는다
+    final reopened = await open();
+    expect(reopened.recentAsks.single.answer, '테스트 먼저요');
+    expect(reopened.villageResidents, hasLength(2));
+  });
+
   test('다른 기기·앱의 수집도 목록에 보이고, 최근 50개만 남는다', () async {
     final store = await open();
     SyncRow inbox(int i, {bool deleted = false}) => SyncRow(

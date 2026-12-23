@@ -70,6 +70,17 @@ void main() {
     expect(store.pending.values.where((r) => r.kind == 'event' && r.deleted), isEmpty);
   });
 
+  test('칙서에 합치기: event 대신 ai 행 brief:<날짜>에 길게 남긴다', () async {
+    final p = pilot('A')..mergeDecree = true;
+    await p.tick();
+    final events = store.pending.values.where((r) => r.kind == 'event').map((e) => e.data!['title']).toList();
+    expect(events, ['📊 주간 리포트']); // 브리핑은 event로 안 감
+    final brief = store.notes.firstWhere((n) => n.id == 'brief:2026-11-16');
+    expect(brief.type, 'auto');
+    expect(brief.body, allOf(contains('보고서 먼저 끝내요'), contains('- 분기 보고서'), contains('- 09:00–11:00 보고서')));
+    expect(store.pending['brief:2026-11-16']!.kind, 'ai');
+  });
+
   test('PC 두 대가 켜져 있어도 하루 한 번만', () async {
     final a = pilot('A'), b = pilot('B');
     await Future.wait([a.tick(), b.tick()]);

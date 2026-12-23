@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/app_store.dart';
 import '../models/ai_note.dart';
+import '../models/game.dart' show ChorePeriod;
+import '../widgets/maple_widgets.dart' show koreanNumber;
 import 'ai_service.dart';
 import 'claude_cli.dart';
 import '../notify/reminders.dart' show weeklySettlement;
@@ -51,6 +53,11 @@ class Autopilot extends ChangeNotifier {
   /// PC 마을로 휴대폰·디스코드 알림 보내기
   bool get sendEvent => _prefs.getBool('auto_send_event') ?? true;
   set sendEvent(bool v) => _set('auto_send_event', v);
+
+  /// 아침 브리핑을 따로 보내지 않고 PC 마을의 아침 칙서에 합치기:
+  /// `ai` 행 `brief:<날짜>`(type auto, 화면엔 안 보임)로 남기면 칙서가 읽어 한 통으로 보낸다
+  bool get mergeDecree => _prefs.getBool('auto_merge_decree') ?? false;
+  set mergeDecree(bool v) => _set('auto_merge_decree', v);
 
   /// 주간 정산(초기화 전날 저녁 안 잡은 보스)을 PC 마을로 휴대폰·디스코드에도
   bool get settleEvent => _prefs.getBool('auto_settle_event') ?? true;
@@ -127,9 +134,22 @@ class Autopilot extends ChangeNotifier {
     final lines = <String>[];
     try {
       final plan = await ai.planToday();
-      final brief = briefingText(plan, store, now);
-      if (sendEvent) store.addEvent('☀️ 오늘 브리핑', brief, url: '/');
-      lines.add('브리핑 보냄');
+      if (mergeDecree) {
+        final day = DateFormat('yyyy-MM-dd').format(now);
+        store.saveNote(AiNote(
+            id: briefId(now), type: 'auto', title: '오늘 브리핑', body: briefingText(plan, store, now, full: true),
+            createdAt: now, date: day, by: ai.deviceId));
+        // 지난 브리핑은 일주일만 남긴다 (칙서가 최근 3일로 "요즘 오는지"를 봄)
+        final old = now.subtract(const Duration(days: 7));
+        for (final n in store.notes.where((n) => n.id.startsWith('brief:') && n.createdAt.isBefore(old)).toList()) {
+          store.deleteNote(n);
+        }
+        lines.add('칙서에 넘김');
+      } else {
+        final brief = briefingText(plan, store, now);
+        if (sendEvent) store.addEvent('☀️ 오늘 브리핑', brief, url: '/');
+        lines.add('브리핑 보냄');
+      }
       if (mondayReport && now.weekday == DateTime.monday) {
         final r = await ai.weeklyReport();
         if (sendEvent) {
@@ -153,21 +173,66 @@ class Autopilot extends ChangeNotifier {
   }
 }
 
-/// 휴대폰 알림에 들어갈 브리핑 글 (짧게): 계획 한 줄 + 첫 일정 + 마감 + 시간표 앞부분
-String briefingText(AiNote plan, AppStore store, DateTime now) {
+/// 칙서에 합칠 브리핑 행 id (`ai` 행, PC 마을 `lib/planner.ts` `readBrief`가 읽음)
+String briefId(DateTime d) => 'brief:${DateFormat('yyyy-MM-dd').format(d)}';
+
+/// 브리핑 글: 계획 한 줄 + 첫 일정 + 마감 + 게임 + 시간표 앞부분.
+/// [full]이면 칙서용으로 길게 (계획 전문·시간표 전부·하위 단계·요점)
+String briefingText(AiNote plan, AppStore store, DateTime now, {bool full = false}) {
   final today = store.schedulesOn(now).where((s) => !s.done && (!store.hideGames || s.gameId == null)).toList();
   final due = store.tasks.where((t) => t.isDueBy(now)).toList();
   final b = StringBuffer();
-  if (plan.body.isNotEmpty) b.writeln(plan.body.split('\n').first);
+  if (plan.body.isNotEmpty) b.writeln(full ? plan.body.trim() : plan.body.split('\n').first);
   if (today.isNotEmpty) {
     final f = today.first;
     b.writeln('📅 일정 ${today.length}개 · 첫 일정 ${f.allDay ? '종일' : DateFormat('HH:mm').format(f.start)} ${f.title}');
   }
-  if (due.isNotEmpty) b.writeln('📜 오늘까지 ${due.length}개: ${due.take(3).map((t) => t.title).join(', ')}');
-  for (final blk in plan.blocks.take(4)) {
-    b.writeln('${blk.start} ${blk.title}');
+  if (due.isNotEmpty) {
+    if (full) {
+      b.writeln('📜 오늘까지 ${due.length}개:');
+      for (final t in due) {
+        b.writeln('- ${t.title}${t.steps.isEmpty ? '' : ' (단계 ${t.stepsDone}/${t.steps.length}${t.steps.where((x) => !x.done).map((x) => ' · 다음: ${x.title}').take(1).join()})'}');
+      }
+    } else {
+      b.writeln('📜 오늘까지 ${due.length}개: ${due.take(3).map((t) => t.title).join(', ')}');
+    }
+  }
+  if (!store.hideGames) {
+    final g = gameBriefLine(store, now);
+    if (g != null) b.writeln(g);
+  }
+  if (full && plan.blocks.isNotEmpty) b.writeln('⏰ 비서가 짠 시간표:');
+  for (final blk in full ? plan.blocks : plan.blocks.take(4)) {
+    b.writeln(full ? '- ${blk.start}–${blk.end} ${blk.title}${blk.note.isEmpty ? '' : ' (${blk.note})'}' : '${blk.start} ${blk.title}');
+  }
+  if (full) {
+    for (final t in plan.bullets) {
+      b.writeln('· $t');
+    }
   }
   return b.toString().trim();
+}
+
+/// 🎮 오늘 남은 일일 숙제 · 이번 주 남은 보스(수익). 없으면 null
+String? gameBriefLine(AppStore store, DateTime now) {
+  var daily = 0, bosses = 0, meso = 0;
+  for (final g in store.games) {
+    for (final c in g.chores) {
+      if (g.isMonthly(c) || g.isChoreDone(c, now)) continue;
+      if (c.isBoss) {
+        bosses++;
+        meso += g.bossIncome(c);
+      } else if (c.period == ChorePeriod.daily) {
+        daily++;
+      }
+    }
+  }
+  if (daily == 0 && bosses == 0) return null;
+  return [
+    '🎮',
+    if (daily > 0) '오늘 숙제 $daily개',
+    if (bosses > 0) '이번 주 남은 보스 $bosses개 (약 ${koreanNumber(meso)} 메소)',
+  ].join(' ');
 }
 
 class AutopilotScope extends InheritedNotifier<Autopilot> {

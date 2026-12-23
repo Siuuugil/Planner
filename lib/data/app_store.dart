@@ -11,6 +11,7 @@ import '../models/maple_character.dart';
 import '../models/schedule.dart';
 import '../models/task.dart';
 import '../models/village_ask.dart';
+import 'focus.dart';
 import 'sync_row.dart';
 
 final _rand = Random();
@@ -83,6 +84,64 @@ class AppStore extends ChangeNotifier {
   set hideGames(bool v) {
     _prefs.setBool('hide_games', v);
     notifyListeners();
+  }
+
+  static const _focusKey = 'focus_v1';
+
+  /// ⏱ 지금 재고 있는 집중 (이 기기에만). 쌓인 시간만 할 일에 적혀 동기화된다
+  FocusSession? get focus => _focus;
+  late FocusSession? _focus = _readFocus();
+
+  FocusSession? _readFocus() {
+    try {
+      return FocusSession.fromJson(jsonDecode(_prefs.getString(_focusKey) ?? 'null'));
+    } on FormatException {
+      return null;
+    }
+  }
+
+  void _setFocus(FocusSession? f) {
+    _focus = f;
+    f == null ? _prefs.remove(_focusKey) : _prefs.setString(_focusKey, jsonEncode(f.toJson()));
+  }
+
+  /// 재던 것을 접고 [minutes]분을 그 할 일에 적는다 (할 일이 지워졌으면 버림)
+  void _closeFocus(FocusSession f, DateTime day, int minutes) {
+    _setFocus(null);
+    if (f.rest) return;
+    tasks.where((t) => t.id == f.taskId).firstOrNull?.addFocus(day, minutes);
+  }
+
+  void startFocus(Task t, int minutes, {bool rest = false}) {
+    final now = _clock();
+    if (_focus != null) _closeFocus(_focus!, now, _focus!.spent(now));
+    _setFocus(FocusSession(taskId: t.id, minutes: minutes, endsAt: now.add(Duration(minutes: minutes)), rest: rest));
+    commit();
+  }
+
+  /// 멈춤 ↔ 이어서
+  void toggleFocus() {
+    final f = _focus;
+    if (f == null) return;
+    _setFocus(f.paused ? f.resume(_clock()) : f.pause(_clock()));
+    notifyListeners();
+  }
+
+  /// 중간에 그만: 지금까지 채운 분만 적는다
+  void stopFocus() {
+    final f = _focus;
+    if (f == null) return;
+    _closeFocus(f, _clock(), f.spent(_clock()));
+    commit();
+  }
+
+  /// 시간이 다 됐으면 적고 그 집중을 돌려준다 (아니면 null). 앱이 꺼진 동안 끝났으면 끝난 날에 적는다
+  FocusSession? settleFocus() {
+    final f = _focus;
+    if (f == null || !f.isOver(_clock())) return null;
+    _closeFocus(f, f.endsAt!, f.minutes);
+    commit();
+    return f;
   }
 
   /// 사용자가 로컬에서 무언가를 바꿨을 때 호출 (동기화 예약용).
@@ -604,6 +663,7 @@ class AppStore extends ChangeNotifier {
   }
 
   void clearAll() {
+    _setFocus(null);
     schedules.clear();
     games.clear();
     tasks.clear();

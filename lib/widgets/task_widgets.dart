@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../data/app_store.dart';
+import '../data/focus.dart';
 import '../data/store_scope.dart';
 import '../models/repeat.dart';
 import '../models/task.dart';
+import '../screens/focus_screen.dart';
 import '../ui/kit.dart';
 import 'schedule_widgets.dart' show RepeatPicker;
 import 'undo.dart';
@@ -40,7 +42,7 @@ class TaskTile extends StatelessWidget {
             : DateUtils.isSameDay(task.due, today)
                 ? '오늘'
                 : DateFormat('M/d (E)', 'ko_KR').format(task.due!);
-    return InkWell(
+    final row = InkWell(
       onTap: () => showTaskEditor(context, task.category, existing: task),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(6, 4, 14, 4),
@@ -102,6 +104,81 @@ class TaskTile extends StatelessWidget {
         ),
       ),
     );
+    if (task.done) return row;
+    // 오른쪽 = 끝냄, 왼쪽 = 내일로 (반복 할 일은 날짜를 옮기면 회차가 틀어져서 끝냄만)
+    final tomorrow = DateTime(today.year, today.month, today.day + 1);
+    final canMove = task.repeat == null && task.due != tomorrow;
+    return _Swipe(
+      key: ValueKey('swipe-${task.id}'),
+      onRight: () => checkWithUndo(store, task.title, true, () => store.setTaskDone(task, true)),
+      onLeft: !canMove
+          ? null
+          : () => runWithUndo(store, '‘${task.title}’ 내일로', () {
+                task.due = tomorrow;
+                store.commit();
+              }),
+      child: row,
+    );
+  }
+}
+
+/// 줄 옆으로 밀기. 줄을 없애는 대신 값만 바꾸고 제자리로: 목록이 새로 그려지며 알아서 옮겨 간다 (되돌리기도 되게)
+class _Swipe extends StatefulWidget {
+  const _Swipe({super.key, required this.onRight, this.onLeft, required this.child});
+
+  final VoidCallback onRight;
+  final VoidCallback? onLeft;
+  final Widget child;
+
+  @override
+  State<_Swipe> createState() => _SwipeState();
+}
+
+class _SwipeState extends State<_Swipe> {
+  static const _enough = 0.2;
+  double _now = 0, _atRelease = 0;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        // 밀다가 되돌려 놓으며 떼면 휙 넘긴 것으로 잡힌다 → 손을 뗀 자리로 한 번 더 본다
+        onPointerUp: (_) => _atRelease = _now,
+        child: Dismissible(
+          key: const ValueKey('row'),
+          direction: widget.onLeft == null ? DismissDirection.startToEnd : DismissDirection.horizontal,
+          dismissThresholds: const {DismissDirection.startToEnd: 0.3, DismissDirection.endToStart: 0.3},
+          background: _SwipeHint(icon: Icons.check_rounded, label: '끝냄', color: Ui.green),
+          secondaryBackground: _SwipeHint(icon: Icons.event_rounded, label: '내일로', color: Ui.blue, end: true),
+          onUpdate: (d) => _now = d.progress,
+          confirmDismiss: (dir) async {
+            if (_atRelease >= _enough) (dir == DismissDirection.startToEnd ? widget.onRight : widget.onLeft)?.call();
+            return false;
+          },
+          child: widget.child,
+        ),
+      );
+}
+
+class _SwipeHint extends StatelessWidget {
+  const _SwipeHint({required this.icon, required this.label, required this.color, this.end = false});
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final bool end;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = [
+      Icon(icon, size: 21, color: Ui.card),
+      const SizedBox(width: 8),
+      Text(label, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: Ui.card)),
+    ];
+    return Container(
+      color: color,
+      alignment: end ? Alignment.centerRight : Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(mainAxisSize: MainAxisSize.min, children: end ? parts.reversed.toList() : parts),
+    );
   }
 }
 
@@ -113,11 +190,14 @@ Future<void> showTaskEditor(
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _TaskEditor(category: category, existing: existing),
+      builder: (_) => _TaskEditor(category: category, existing: existing, from: context),
     );
 
 class _TaskEditor extends StatefulWidget {
-  const _TaskEditor({required this.category, this.existing});
+  const _TaskEditor({required this.category, this.existing, required this.from});
+
+  /// 시트를 연 화면 (시트가 닫힌 뒤 다음 화면을 여는 데 씀)
+  final BuildContext from;
 
   final TaskCategory category;
   final Task? existing;
@@ -316,6 +396,20 @@ class _TaskEditorState extends State<_TaskEditor> {
                   maxLines: 3,
                   minLines: 1,
                 ),
+                if (widget.existing case final t? when !t.done) ...[
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
+                    icon: const Icon(Icons.timer_outlined, size: 19),
+                    label: Text(t.focusLog.isEmpty
+                        ? '집중 시간 재기'
+                        : '집중 시간 재기 · 지금까지 ${minutesLabel(t.focusLog.values.fold(0, (a, b) => a + b))}'),
+                    onPressed: () {
+                      _save(); // 고친 것도 잃지 않게 저장하고 닫은 뒤
+                      openFocus(widget.from, t.id);
+                    },
+                  ),
+                ],
                 const SizedBox(height: 16),
                 Row(children: [
                   if (widget.existing != null) ...[

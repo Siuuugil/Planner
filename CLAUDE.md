@@ -38,6 +38,7 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
   - 할 일: 끝내면 `due`가 다음 회차로 바뀌고 `done`은 false 그대로.
 - `steps` (할 일): `[{title, done}]` 하위 단계.
 - 할 일 `doneLog` (`extra`, `['YYYY-MM-DD']` 최근 60개): 끝낸 날짜 기록 (반복 할 일은 회차마다), 통계 화면용.
+- 할 일 `focusLog` (`extra`, `{'YYYY-MM-DD': 분}` 최근 120일): ⏱ 집중한 시간.
 - 일정 `remind` (`extra`, 분): 이 일정만 따로 정한 알림. 보스 파티 일정 id `party-<숙제 id>` (매주 반복 게임 일정, `lib/widgets/game_widgets.dart` `showPartyTimeDialog`).
 - 메이플 캐릭터 행 `gear`: `[{slot, name, star?, grade?, addGrade?}]` 장비 요약 (장비창을 불러올 때 저장, 스펙업 체크 `specUpAdvice`·AI 코치 문맥). 게임 행 `itemPrices`: `{아이템 이름: 메소}` 메소 목표 가격 기억. 게임 행 `mainMesoPrice`·`eosMesoPrice`(원/1억, 에오스는 수수료 뗀 값): 에오스 환산 `eosRate` = 에오스 ÷ 본캐 (`Game.setMesoPrices`, 기본 2343·1197). 시세가 없던 게임은 예전 기본 ×0.55로 적힌 에오스 보스 기록을 한 번 새 비율로 맞춘다 (`AppStore._fixOldEosIncome`).
 - 메이플 게임 행 `goals`의 결정석 목표(`autoMetric: 'crystal'`)는 **리스트 순서가 우선순위**(위가 1순위). 모은 돈(가장 먼저 만든 목표의 `autoSince`부터)을 1순위부터 채운다 (`Game.recomputeCrystals`). 산 목표는 `crystalSpent: [{since, amount}]`에 남기고 그만큼 뺀다.
@@ -85,6 +86,8 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
 
 - 찾기: 규칙 `lib/data/search.dart`(`searchAll`, 초성, 반복 일정은 다가오는 회차, `memory`·`auto` 노트는 뺌), 화면 `lib/screens/search_screen.dart`, Ctrl+K는 `HomeShell._onKey`. 새 종류의 기록을 만들면 `searchAll`에도 더한다.
 - 밀린 할 일: 규칙 `lib/data/overdue.dart`, 화면 `lib/screens/overdue_screen.dart`(`OverdueBanner`는 오늘·할 일 화면). **반복 할 일의 `due`를 아무 날로 옮기면 반복 요일이 바뀐다** → 옮기기 대신 `skipMissed`.
+- ⏱ 집중: 규칙 `lib/data/focus.dart`, 상태 `AppStore.focus`(이 기기에만, `focus_v1`), 화면·아래 줄 `lib/screens/focus_screen.dart`. 끝난 것을 적는 곳은 `FocusBar`(홈 틀에 늘 붙어 있음) → `settleFocus` 한 곳. 끝 알림은 `planReminders`의 `focus`. 할 일 밀기는 `TaskTile`: 줄을 없애지 않고 값만 바꾼다(`confirmDismiss` false).
+- 꾸준함 달력: `stats_screen.dart` `_Steady`, 셈은 `focus.dart`(`streak`·`dayLevel`). `doneLog`가 할 일마다 60개까지이고 지운 할 일의 기록은 빠지므로 오래된 날은 옅을 수 있다.
 
 - 다크 모드: 토큰 `Ui.*`(`lib/ui/kit.dart`)은 테마에 따라 바뀌는 값이라 **`const`로 쓸 수 없다** (`TextStyle(color: Ui.subtext)`처럼). 진한 바탕(`Ui.text`) 위 글자는 `Ui.onText`, 은은한 강조 바탕은 `Ui.soft`. 흰색·밝은 색을 하드코딩하지 말 것. 테마는 `lib/ui/theme_controller.dart`, 바뀌면 `MaterialApp`을 다시 만든다.
 

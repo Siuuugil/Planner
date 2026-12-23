@@ -6,6 +6,7 @@ import '../ui/kit.dart';
 import '../widgets/app_chrome.dart';
 import 'capture_screen.dart';
 import 'chat_screen.dart';
+import 'focus_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
 import 'calendar_screen.dart';
@@ -129,7 +130,10 @@ class _HomeShellState extends State<HomeShell> {
                   Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 720),
-                      child: const CommandBar(margin: EdgeInsets.fromLTRB(16, 6, 16, 12)),
+                      child: const Column(mainAxisSize: MainAxisSize.min, children: [
+                        FocusBar(margin: EdgeInsets.fromLTRB(16, 6, 16, 0)),
+                        CommandBar(margin: EdgeInsets.fromLTRB(16, 6, 16, 12)),
+                      ]),
                     ),
                   ),
                 ]),
@@ -149,6 +153,7 @@ class _HomeShellState extends State<HomeShell> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              const FocusBar(),
               const CommandBar(),
               NavigationBar(
                 backgroundColor: Ui.bg,

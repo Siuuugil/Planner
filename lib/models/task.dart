@@ -60,6 +60,20 @@ class Task {
     extra['doneLog'] = log.length > 60 ? log.sublist(log.length - 60) : log;
   }
 
+  /// ⏱ 집중한 시간 (`extra['focusLog']`, {'YYYY-MM-DD': 분}, 최근 120일)
+  Map<String, int> get focusLog => {
+        for (final e in ((extra['focusLog'] as Map?) ?? {}).entries)
+          if (e.value is num) '${e.key}': (e.value as num).toInt(),
+      };
+
+  void addFocus(DateTime day, int minutes) {
+    if (minutes <= 0) return;
+    final log = focusLog;
+    log[dayKey(day)] = (log[dayKey(day)] ?? 0) + minutes;
+    final keys = log.keys.toList()..sort();
+    extra['focusLog'] = {for (final k in keys.skip(keys.length > 120 ? keys.length - 120 : 0)) k: log[k]};
+  }
+
   /// 완료 처리. 반복이면 마감을 다음 회차로 옮기고 단계는 다시 처음부터. 반복이 끝났으면 진짜 완료
   void complete(bool v, {DateTime? today}) {
     if (v != done || (v && repeat != null)) _log(v, today ?? DateTime.now());

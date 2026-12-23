@@ -81,6 +81,13 @@ List<Reminder> planReminders(
     if (r.when.isAfter(now) && r.when.isBefore(end)) out.add(r);
   }
 
+  // ⏱ 집중이 끝나는 시각 (폰·PC는 앱이 꺼져 있어도)
+  final f = store.focus;
+  if (f != null && !f.paused) {
+    final t = store.tasks.where((t) => t.id == f.taskId).firstOrNull;
+    add(Reminder('focus', f.endsAt!, f.rest ? '쉬는 시간 끝' : '⏱ ${f.minutes}분 집중 끝', t?.title ?? ''));
+  }
+
   DateTime atHour(DateTime d) => DateTime(d.year, d.month, d.day, s.taskHour);
 
   if (s.scheduleLeadMinutes > 0) {

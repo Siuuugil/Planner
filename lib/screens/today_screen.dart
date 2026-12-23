@@ -13,6 +13,8 @@ import '../widgets/task_widgets.dart';
 import '../widgets/app_chrome.dart';
 import 'ai_screen.dart';
 import '../widgets/undo.dart';
+import 'overdue_screen.dart';
+import 'search_screen.dart';
 
 /// A안 오늘: 제목("남은 일 N개") → '지금' 카드(다음 일정·하루 막대·작은 숫자 3칸) → 비서 한 줄 힌트
 /// → 오늘 타임라인 → 퀘스트 판(게임, 회사 모드면 숨김)
@@ -54,8 +56,10 @@ class TodayScreen extends StatelessWidget {
                   over: DateFormat('M월 d일 EEEE', 'ko_KR').format(now),
                   title: openCount == 0 ? '오늘 할 일 끝!' : '남은 일',
                   emphasis: openCount == 0 ? null : '$openCount개',
+                  actions: const [SearchButton()],
                 ),
                 _NowCard(now: now, schedules: schedules, dueTasks: dueTasks, onGo: onGo ?? (i) => onOpenMaple?.call()),
+                const OverdueBanner(margin: EdgeInsets.fromLTRB(16, 0, 16, 12)),
                 _AssistantHint(store: store),
                 AppSection(
                   title: '오늘',

@@ -83,6 +83,9 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
   - 메이플 장비는 **메이플 공식 장비창 배치 그대로**(`EquipGrid`), 보스 줄엔 **보스 사진**(`BossIcon`, `assets/bosses/`)을 꼭 보여 준다.
   - 설정은 7묶음(`SettingsScreen(group:)`: view·noti·ai·voice·game·pc·backup), 비서는 세그먼트(`AiScreen(initialTab:)`), PC 1180px 이상은 오늘 탭 오른쪽에 이번 주 + 비서 대화.
 
+- 찾기: 규칙 `lib/data/search.dart`(`searchAll`, 초성, 반복 일정은 다가오는 회차, `memory`·`auto` 노트는 뺌), 화면 `lib/screens/search_screen.dart`, Ctrl+K는 `HomeShell._onKey`. 새 종류의 기록을 만들면 `searchAll`에도 더한다.
+- 밀린 할 일: 규칙 `lib/data/overdue.dart`, 화면 `lib/screens/overdue_screen.dart`(`OverdueBanner`는 오늘·할 일 화면). **반복 할 일의 `due`를 아무 날로 옮기면 반복 요일이 바뀐다** → 옮기기 대신 `skipMissed`.
+
 - 다크 모드: 토큰 `Ui.*`(`lib/ui/kit.dart`)은 테마에 따라 바뀌는 값이라 **`const`로 쓸 수 없다** (`TextStyle(color: Ui.subtext)`처럼). 진한 바탕(`Ui.text`) 위 글자는 `Ui.onText`, 은은한 강조 바탕은 `Ui.soft`. 흰색·밝은 색을 하드코딩하지 말 것. 테마는 `lib/ui/theme_controller.dart`, 바뀌면 `MaterialApp`을 다시 만든다.
 
 ## 작업 규칙

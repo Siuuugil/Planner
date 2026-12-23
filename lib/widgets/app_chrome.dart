@@ -6,6 +6,7 @@ import '../data/sync_service.dart';
 import '../screens/account_screen.dart';
 import '../screens/ai_screen.dart';
 import '../screens/capture_screen.dart';
+import '../screens/search_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/stats_screen.dart';
 import '../screens/voice_add.dart';
@@ -158,6 +159,7 @@ class _MeSheet extends StatelessWidget {
           ),
           item(Icons.work_outline, '회사 모드',
               end: Switch(value: store.hideGames, onChanged: (v) => store.hideGames = v)),
+          item(Icons.search_rounded, '찾기', onTap: () => _push(context, const SearchScreen())),
           item(Icons.move_to_inbox_outlined, '수집함',
               trail: waiting == 0 ? null : '대기 $waiting', onTap: () => _push(context, const CaptureScreen())),
           item(Icons.auto_awesome_outlined, '비서',

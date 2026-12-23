@@ -6,6 +6,8 @@ import '../models/task.dart';
 import '../ui/kit.dart';
 import '../widgets/app_chrome.dart';
 import '../widgets/task_widgets.dart';
+import 'overdue_screen.dart';
+import 'search_screen.dart';
 
 /// 할 일: 업무·개인을 한 곳에서, 필터 칩 + 빠른 추가
 class TaskListScreen extends StatefulWidget {
@@ -87,7 +89,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
             child: ListView(
               padding: const EdgeInsets.only(bottom: 16),
               children: [
-                ScreenHeader(over: '진행 중 ${open.length}개', title: '할 일'),
+                ScreenHeader(over: '진행 중 ${open.length}개', title: '할 일', actions: const [SearchButton()]),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                   child: SegTabs<TaskCategory?>(
@@ -122,6 +124,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
                     ),
                   ),
                 ),
+                const OverdueBanner(),
                 if (open.isEmpty)
                   const Padding(padding: EdgeInsets.only(top: 16), child: EmptyHint('할 일이 없어요'))
                 else

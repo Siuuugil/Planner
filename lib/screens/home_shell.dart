@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/store_scope.dart';
 import '../ui/kit.dart';
 import '../widgets/app_chrome.dart';
 import 'capture_screen.dart';
 import 'chat_screen.dart';
+import 'search_screen.dart';
 import 'settings_screen.dart';
 import 'calendar_screen.dart';
 import 'maple_screen.dart';
@@ -31,6 +33,29 @@ class _HomeShellState extends State<HomeShell> {
   ];
 
   void _go(int i) => setState(() => _index = i);
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    super.dispose();
+  }
+
+  /// Ctrl+K(맥은 ⌘K): 찾기. 다른 화면·창이 위에 떠 있으면 하지 않는다
+  bool _onKey(KeyEvent e) {
+    final kb = HardwareKeyboard.instance;
+    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.keyK || !(kb.isControlPressed || kb.isMetaPressed)) {
+      return false;
+    }
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return false;
+    openSearch(context);
+    return true;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -69,6 +94,11 @@ class _HomeShellState extends State<HomeShell> {
                       child: Padding(
                         padding: const EdgeInsets.only(bottom: 16),
                         child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          IconButton(
+                            tooltip: '찾기 (Ctrl+K)',
+                            icon: const Icon(Icons.search_rounded),
+                            onPressed: () => openSearch(context),
+                          ),
                           IconButton(
                             tooltip: '수집함',
                             icon: const Icon(Icons.move_to_inbox_outlined),

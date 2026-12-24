@@ -12,6 +12,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        AppUpdate(this, flutterEngine.dartExecutor.binaryMessenger)
         shared = sharedText(intent)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "myplanner/share").apply {
             setMethodCallHandler { call, result ->

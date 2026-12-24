@@ -4,13 +4,21 @@
   return r == null ? null : (build: r.build, zipUrl: r.url);
 }
 
+/// 릴리스 파일 하나. [sha256]은 GitHub이 적어 둔 검사값 (받은 파일이 같은지 확인)
+typedef ReleaseAsset = ({int build, String url, int? size, String? sha256});
+
 /// 릴리스 본문의 `(#빌드번호)`와 [name] 파일 주소 (폰은 `MyPlanner.apk`)
-({int build, String url})? releaseAsset(Map<String, dynamic> j, String name) {
+ReleaseAsset? releaseAsset(Map<String, dynamic> j, String name) {
   final m = RegExp(r'\(#(\d+)\)').firstMatch('${j['body'] ?? ''}');
   if (m == null) return null;
   for (final a in (j['assets'] as List? ?? [])) {
     if (a is Map && a['name'] == name && a['browser_download_url'] is String) {
-      return (build: int.parse(m[1]!), url: a['browser_download_url'] as String);
+      return (
+        build: int.parse(m[1]!),
+        url: a['browser_download_url'] as String,
+        size: a['size'] is int ? a['size'] as int : null,
+        sha256: RegExp(r'^sha256:([0-9a-f]{64})$').firstMatch('${a['digest']}')?[1],
+      );
     }
   }
   return null;

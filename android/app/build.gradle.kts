@@ -60,5 +60,6 @@ flutter {
 }
 
 dependencies {
+    implementation("androidx.core:core:1.13.1") // FileProvider (앱 안 업데이트)
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

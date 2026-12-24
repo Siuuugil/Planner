@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <!-- AI 음성 대화 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- 앱 안 업데이트: 받은 APK로 설치 화면 열기 (AppUpdate.kt) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application
         android:label="마이플래너"
         android:name="${applicationName}"
@@ -37,6 +39,16 @@
                 <data android:mimeType="text/plain"/>
             </intent-filter>
         </activity>
+        <!-- 받은 APK를 설치 화면에만 잠깐 보여 준다 -->
+        <provider
+            android:name=".UpdateFileProvider"
+            android:authorities="${applicationId}.update"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
         <!-- 홈 화면 위젯 (오늘 요약) -->
         <receiver android:name=".MyPlannerWidget" android:exported="true">
             <intent-filter>

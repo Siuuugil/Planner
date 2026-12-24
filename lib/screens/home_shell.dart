@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../data/store_scope.dart';
 import '../ui/kit.dart';
 import '../widgets/app_chrome.dart';
+import '../widgets/update_bar.dart';
 import 'capture_screen.dart';
 import 'chat_screen.dart';
 import 'focus_screen.dart';
@@ -131,6 +132,7 @@ class _HomeShellState extends State<HomeShell> {
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 720),
                       child: const Column(mainAxisSize: MainAxisSize.min, children: [
+                        UpdateBar(margin: EdgeInsets.fromLTRB(16, 6, 16, 0)),
                         FocusBar(margin: EdgeInsets.fromLTRB(16, 6, 16, 0)),
                         CommandBar(margin: EdgeInsets.fromLTRB(16, 6, 16, 12)),
                       ]),
@@ -153,6 +155,7 @@ class _HomeShellState extends State<HomeShell> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              const UpdateBar(),
               const FocusBar(),
               const CommandBar(),
               NavigationBar(

@@ -21,6 +21,7 @@ import '../ai/voice.dart';
 import '../maple/maple_service.dart';
 import '../notify/notify_service.dart';
 import '../ui/kit.dart';
+import '../widgets/update_bar.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, this.group});
@@ -153,7 +154,7 @@ class _ViewPanel extends StatelessWidget {
       );
 }
 
-/// Android: 새 APK 확인·받기
+/// Android: 새 버전 확인·받기·설치
 class _PhoneUpdateTile extends StatelessWidget {
   const _PhoneUpdateTile();
 
@@ -162,15 +163,14 @@ class _PhoneUpdateTile extends StatelessWidget {
     final u = PhoneUpdate.instance;
     return ListenableBuilder(
       listenable: u,
-      builder: (context, _) => ListTile(
-        leading: Icon(u.hasUpdate ? Icons.system_update : Icons.verified_outlined,
-            color: u.hasUpdate ? Ui.accent : Ui.subtext),
-        title: Text(u.hasUpdate ? '새 버전 #${u.latestBuild} (지금 #${u.currentBuild})' : '앱 업데이트'),
-        subtitle: Text(u.status ?? '켤 때와 앱으로 돌아올 때 새 버전을 확인해요. 받기를 누르면 APK를 내려받아 설치해요'),
-        trailing: u.hasUpdate
-            ? FilledButton(onPressed: u.download, child: const Text('받기'))
-            : TextButton(onPressed: () => u.check(), child: const Text('확인')),
-      ),
+      builder: (context, _) => u.hasUpdate
+          ? Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: UpdateSteps(u))
+          : ListTile(
+              leading: Icon(Icons.verified_outlined, color: Ui.subtext),
+              title: const Text('앱 업데이트'),
+              subtitle: Text(u.status ?? '새 버전이 나오면 화면 아래에 떠요. 앱 안에서 받아 설치해요'),
+              trailing: TextButton(onPressed: u.check, child: const Text('확인')),
+            ),
     );
   }
 }

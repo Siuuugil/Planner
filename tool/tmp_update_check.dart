@@ -16,11 +16,13 @@ Future<void> main(List<String> a) async {
   final script = updateScript(pid: pid, zip: zip, appDir: app.path, exe: '${app.path}\\my_planner.exe', log: '$root\\$mode.log');
   final ps1 = File('$root\\$mode.ps1');
   await ps1.writeAsBytes([0xEF, 0xBB, 0xBF, ...utf8.encode(script)]);
-  final ps = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ps1.path];
-  switch (mode) {
-    case 'old': await Process.start('powershell', ps, mode: ProcessStartMode.detached);
-    case 'start': await Process.start('cmd', ['/c', 'start', '', '/min', 'powershell', ...ps], mode: ProcessStartMode.detached);
-    case 'normal': await Process.start('powershell', ps, mode: ProcessStartMode.normal);
-  }
+  final l = updateLauncher(ps1.path);
+  await Process.start(l.exe, l.args, mode: ProcessStartMode.detached);
+  final log = File('$root\\$mode.log');
+  final t = Stopwatch()..start();
+  while (!log.existsSync()) sleep(const Duration(milliseconds: 200));
+  File('$root\\$mode.t').writeAsStringSync('${t.elapsedMilliseconds}ms');
+  sleep(const Duration(seconds: 6)); // 앱이 아직 켜져 있는 동안은 기다려야 한다
+  File('$root\\$mode.t').writeAsStringSync(' 꺼지기 전=${File('${app.path}\\v.txt').readAsStringSync()}', mode: FileMode.append);
   exit(0);
 }

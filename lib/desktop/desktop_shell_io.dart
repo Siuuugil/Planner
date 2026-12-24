@@ -124,14 +124,19 @@ class DesktopShell extends ChangeNotifier with TrayListener, WindowListener {
       final zip = '$tmp\\myplanner_update.zip';
       await File(zip).writeAsBytes(res.bodyBytes);
       final exe = Platform.resolvedExecutable;
-      final script = updateScript(
-          pid: pid, zip: zip, appDir: File(exe).parent.path, exe: exe, log: '$tmp\\myplanner_update.log');
+      final log = File('$tmp\\myplanner_update.log');
+      final script = updateScript(pid: pid, zip: zip, appDir: File(exe).parent.path, exe: exe, log: log.path);
       final ps1 = File('$tmp\\myplanner_update.ps1');
       // PowerShell 5.1이 한글 경로를 읽게 UTF-8 BOM
       await ps1.writeAsBytes([0xEF, 0xBB, 0xBF, ...utf8.encode(script)]);
-      await Process.start('powershell',
-          ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ps1.path],
-          mode: ProcessStartMode.detached);
+      if (await log.exists()) await log.delete();
+      final run = updateLauncher(ps1.path);
+      await Process.start(run.exe, run.args, mode: ProcessStartMode.detached);
+      // 덮어쓰기가 정말 시작된 것을 보고 끈다: 안 그러면 앱만 꺼지고 아무 일도 안 일어난다
+      for (var i = 0; !await log.exists(); i++) {
+        if (i >= 40) throw Exception('덮어쓰기를 시작하지 못했어요. 앱은 그대로예요');
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
       updateStatus = '설치하려고 잠깐 꺼졌다 켜져요…';
       notifyListeners();
       await _quit();

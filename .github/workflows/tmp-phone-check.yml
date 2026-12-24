@@ -33,7 +33,7 @@ jobs:
           sleep 20; tail -20 shots/emu.log
           timeout 300 $ANDROID_HOME/platform-tools/adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
       - name: 업데이트 해 보기
-        run: PATH=$ANDROID_HOME/platform-tools:$PATH python3 .github/tmp_phone_check.py
+        run: pip install -q --break-system-packages pillow && PATH=$ANDROID_HOME/platform-tools:$PATH python3 .github/tmp_phone_check.py
       - if: always()
         uses: actions/upload-artifact@v4
         with:

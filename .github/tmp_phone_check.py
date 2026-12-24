@@ -40,8 +40,7 @@ try:
     tap(r'Allow from this source|허용'); time.sleep(2); shot('허용켬')
     if adb('shell', 'pidof', PKG).strip() == '': print('허용을 켜면서 앱이 꺼짐')
     adb('shell', 'input', 'keyevent', 'BACK'); time.sleep(4); shot('돌아옴')
-    if not any(re.fullmatch('Update|Install|업데이트|설치', t) and b[1] > 0 for t, b in nodes()):
-        adb('shell', 'monkey', '-p', PKG, '-c', 'android.intent.category.LAUNCHER', '1'); time.sleep(10); tap('^(업데이트|설치)$')
+    find('Do you want to update', 60); shot('설치화면')
     tap(r'^(Update|Install)$', 60); time.sleep(3); shot('설치중')
     end = time.time() + 90
     while version() == 1 and time.time() < end: time.sleep(2)
@@ -51,3 +50,10 @@ try:
     assert adb('shell', 'pidof', PKG).strip(), '새 버전이 안 켜짐'
 finally:
     open('shots/log.txt', 'w').write(adb('logcat', '-d', '-t', '1500', '*:W', 'flutter:V'))
+
+import base64, glob, io
+from PIL import Image
+L = sorted(glob.glob('shots/*.png')); o = Image.new('RGB', (300 * len(L), 660))
+for i, f in enumerate(L): o.paste(Image.open(f).convert('RGB').resize((294, 654)), (300 * i, 0))
+b = io.BytesIO(); o.save(b, 'JPEG', quality=70); t = base64.b64encode(b.getvalue()).decode()
+for i in range(0, len(t), 2000): print('IMG:' + t[i:i+2000])

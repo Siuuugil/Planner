@@ -107,7 +107,7 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
 - **웹 빌드**: `dart:io`를 직접 import하지 말 것. PC 전용 코드는 `claude_cli.dart`·`desktop/desktop_shell.dart`처럼 `_io.dart`/`_stub.dart` 조건부 export로 나눈다.
 - 변경 후 `flutter analyze` 깨끗하게, `flutter test` 통과 유지. 동기화 로직을 바꾸면 `test/sync_test.dart`에 테스트 추가.
 - CI(`.github/workflows/build.yml`): 푸시마다 검사·테스트 + Android/Windows/웹 빌드. **기본 브랜치**면 "latest" 릴리스(APK·Windows zip) 갱신 + GitHub Pages 웹 배포. `*.md`, `supabase/**`, `docs/**`만 바뀌면 빌드 안 함. 디자인 개편 자료(브리프·현재 화면 스크린샷)는 `docs/design/`.
-- PC 앱 자동 업데이트 (`DesktopShell.checkUpdate`·`installUpdate`, `lib/desktop/update_info.dart`): 켤 때·6시간마다 GitHub `latest` 릴리스 본문의 `(#빌드번호)`를 `BUILD_ID`와 비교 → `MyPlanner-windows.zip`을 받아 PowerShell 스크립트가 앱이 꺼진 뒤 **지금 exe가 있는 폴더**에 덮어쓰고 다시 켠다 (로그 `%TEMP%\myplanner_update.log`). 그래서 릴리스 본문 `(#${{ github.run_number }})` 형식과 zip 이름을 바꾸지 말 것. 자동 실행 경로는 켤 때마다 지금 exe로 다시 등록.
+- PC 앱 자동 업데이트 (`DesktopShell.checkUpdate`·`installUpdate`, `lib/desktop/update_info.dart`): 켤 때·6시간마다 GitHub `latest` 릴리스 본문의 `(#빌드번호)`를 `BUILD_ID`와 비교 → `MyPlanner-windows.zip`을 받아 PowerShell 스크립트가 앱이 꺼진 뒤 **지금 exe가 있는 폴더**에 덮어쓰고 다시 켠다 (로그 `%TEMP%\myplanner_update.log`). 그래서 릴리스 본문 `(#${{ github.run_number }})` 형식과 zip 이름을 바꾸지 말 것. 자동 실행 경로는 켤 때마다 지금 exe로 다시 등록. 스크립트는 꼭 `updateLauncher`(cmd `start`)로 띄운다: PowerShell을 `detached`로 바로 띄우면 콘솔이 없어 시작도 못 하고 앱만 꺼진다(#88까지 그랬음). 앱은 로그에 START가 적힌 걸 보고서야 꺼진다.
 - Android APK는 고정 키로 서명해야 폰에서 업데이트 설치가 됨 (CI가 서명 SHA-256 확인).
 - Flutter 버전은 CI의 `FLUTTER_VERSION`과 맞춘다.
 - 기능을 추가하면 `README.md`의 "기능" 섹션도 업데이트.

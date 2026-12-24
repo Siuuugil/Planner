@@ -1,0 +1,26 @@
+name: tmp-win-check
+on:
+  push:
+    branches: ['claude/**']
+permissions:
+  contents: read
+jobs:
+  win:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - shell: pwsh
+        run: |
+          Move-Item pubspec.yaml pubspec.bak; Remove-Item pubspec.lock -ErrorAction SilentlyContinue
+          $r="$env:RUNNER_TEMP\u"; mkdir $r | Out-Null
+          dart compile exe tool/tmp_fake_app.dart -o $r\app.exe
+          dart compile exe tool/tmp_update_check.dart -o $r\chk.exe
+          foreach ($m in 'old','start','normal') { Start-Process "$r\chk.exe" -ArgumentList $m,$r,"$r\app.exe" -Wait:$false }
+          Start-Sleep 45
+          foreach ($m in 'old','start','normal') {
+            $d="$r\$m app 한글"
+            "== $m : v=$(Get-Content "$d\v.txt") started=$(Test-Path "$d\started.txt") zip남음=$(Test-Path "$r\$m.zip") log=$(if(Test-Path "$r\$m.log"){Get-Content "$r\$m.log"}else{'없음'})"
+          }
+          Get-Process powershell -ErrorAction SilentlyContinue | Format-Table Id,StartTime,CPU

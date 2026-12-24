@@ -6,6 +6,7 @@ import '../models/task.dart';
 import '../ui/kit.dart';
 import '../widgets/app_chrome.dart';
 import '../widgets/task_widgets.dart';
+import '../widgets/undo.dart';
 import 'overdue_screen.dart';
 import 'search_screen.dart';
 
@@ -21,6 +22,9 @@ class _TaskListScreenState extends State<TaskListScreen> {
   /// null = 전체
   TaskCategory? _filter;
   bool _showDone = false;
+
+  /// 꾹 눌러 끌고 있는 할 일 (있을 때만 아래에 놓을 칸이 뜬다)
+  Task? _drag;
   final _quick = TextEditingController();
   final _focus = FocusNode();
 
@@ -29,6 +33,38 @@ class _TaskListScreenState extends State<TaskListScreen> {
     _quick.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  /// 끌어다 놓은 곳의 날짜로 ([due]가 null이면 날짜 없음)
+  void _moveTo(Task dragged, DateTime? due, String label) {
+    final store = StoreScope.read(context);
+    // 끄는 동안 다른 기기에서 바뀌었을 수 있어 지금 것을 다시 찾는다
+    final t = store.tasks.where((x) => x.id == dragged.id).firstOrNull;
+    if (t == null || t.done || t.repeat != null) return;
+    if (t.due == null ? due == null : due != null && DateUtils.isSameDay(t.due, due)) return;
+    runWithUndo(store, '‘${t.title}’ $label', () {
+      t.due = due;
+      store.commit();
+    });
+  }
+
+  /// 날짜를 옮길 수 있는 할 일만 꾹 눌러 끈다 (반복은 회차가 틀어져서 빼고)
+  Widget _draggable(Task t) {
+    final tile = TaskTile(task: t, showCategory: _filter == null);
+    if (t.repeat != null) return tile;
+    return LongPressDraggable<Task>(
+      key: ValueKey('drag-${t.id}'),
+      data: t,
+      delay: const Duration(milliseconds: 350),
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      onDragStarted: () => setState(() => _drag = t),
+      onDragEnd: (_) {
+        if (mounted) setState(() => _drag = null);
+      },
+      feedback: FractionalTranslation(translation: const Offset(-0.5, -1.2), child: _DragCard(t.title)),
+      childWhenDragging: Opacity(opacity: 0.35, child: tile),
+      child: tile,
+    );
   }
 
   void _quickAdd() {
@@ -62,6 +98,12 @@ class _TaskListScreenState extends State<TaskListScreen> {
     final tomorrow = today.add(const Duration(days: 1));
     final week = today.add(const Duration(days: 7));
     DateTime? d(Task t) => t.due == null ? null : DateUtils.dateOnly(t.due!);
+    // 묶음에 바로 놓을 때의 날짜 (이번 주·나중에는 어느 날인지 몰라서 뺌)
+    final drops = <String, (DateTime?, String)>{
+      '오늘': (today, '오늘로'),
+      '내일': (DateTime(today.year, today.month, today.day + 1), '내일로'),
+      '날짜 없음': (null, '날짜 없음으로'),
+    };
     final groups = <(String, List<Task>, bool)>[
       ('오늘', open.where((t) => d(t) != null && !d(t)!.isAfter(today)).toList(), true),
       ('내일', open.where((t) => d(t) == tomorrow).toList(), false),
@@ -86,7 +128,8 @@ class _TaskListScreenState extends State<TaskListScreen> {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: ListView(
+            child: Stack(children: [
+            ListView(
               padding: const EdgeInsets.only(bottom: 16),
               children: [
                 ScreenHeader(over: '진행 중 ${open.length}개', title: '할 일', actions: const [SearchButton()]),
@@ -129,10 +172,17 @@ class _TaskListScreenState extends State<TaskListScreen> {
                   const Padding(padding: EdgeInsets.only(top: 16), child: EmptyHint('할 일이 없어요'))
                 else
                   for (final (name, list, hot) in groups)
-                    if (list.isNotEmpty) ...[
-                      GroupHeader(name, count: list.length, hot: hot),
-                      box([for (final t in list) TaskTile(task: t, showCategory: _filter == null)]),
-                    ],
+                    if (list.isNotEmpty)
+                      _DropArea(
+                        onDrop: drops[name] == null ? null : (t) => _moveTo(t, drops[name]!.$1, drops[name]!.$2),
+                        builder: (over) => ColoredBox(
+                          color: over ? Ui.accentSoft : Colors.transparent,
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            GroupHeader(name, count: list.length, hot: hot || over),
+                            box([for (final t in list) _draggable(t)]),
+                          ]),
+                        ),
+                      ),
                 if (done.isNotEmpty) ...[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -161,9 +211,101 @@ class _TaskListScreenState extends State<TaskListScreen> {
                 ],
               ],
             ),
+            if (_drag != null)
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 8,
+                child: _DropTray(
+                  targets: [
+                    for (final e in drops.entries) (e.key, e.value.$1, e.value.$2),
+                  ]..insert(2, ('일주일 뒤', DateTime(today.year, today.month, today.day + 7), '일주일 뒤로')),
+                  onDrop: _moveTo,
+                ),
+              ),
+            ]),
           ),
         ),
       ),
     );
   }
+}
+
+/// 할 일을 놓을 수 있는 곳. [onDrop]이 없으면 그냥 보여 주기만
+class _DropArea extends StatelessWidget {
+  const _DropArea({required this.onDrop, required this.builder});
+
+  final void Function(Task)? onDrop;
+  final Widget Function(bool over) builder;
+
+  @override
+  Widget build(BuildContext context) => DragTarget<Task>(
+        onWillAcceptWithDetails: (_) => onDrop != null,
+        onAcceptWithDetails: (d) => onDrop?.call(d.data),
+        builder: (_, over, _) => builder(over.isNotEmpty),
+      );
+}
+
+/// 끄는 동안 화면 아래에 뜨는 칸: 목록이 길어 묶음이 안 보여도 바로 놓게
+class _DropTray extends StatelessWidget {
+  const _DropTray({required this.targets, required this.onDrop});
+
+  final List<(String, DateTime?, String)> targets;
+  final void Function(Task, DateTime?, String) onDrop;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Ui.text,
+        elevation: 6,
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Row(children: [
+            for (final (i, (name, due, label)) in targets.indexed) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(
+                child: _DropArea(
+                  onDrop: (t) => onDrop(t, due, label),
+                  builder: (over) => Container(
+                    height: 64,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: over ? Ui.accent : Ui.onText.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(due == null ? Icons.event_busy_rounded : Icons.event_rounded, size: 20, color: Ui.onText),
+                      const SizedBox(height: 4),
+                      Text(name,
+                          maxLines: 1, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Ui.onText)),
+                    ]),
+                  ),
+                ),
+              ),
+            ],
+          ]),
+        ),
+      );
+}
+
+/// 손가락을 따라다니는 할 일 이름
+class _DragCard extends StatelessWidget {
+  const _DragCard(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Ui.card,
+        elevation: 8,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 260),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Text(title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: Ui.text)),
+        ),
+      );
 }

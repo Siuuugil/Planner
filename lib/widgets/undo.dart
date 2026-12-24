@@ -12,6 +12,7 @@ void runWithUndo(AppStore store, String message, void Function() action,
     ..showSnackBar(SnackBar(
       content: Text(message, maxLines: 2, overflow: TextOverflow.ellipsis),
       duration: duration,
+      persist: false, // 버튼이 있으면 X를 누를 때까지 남는 게 기본이라 꺼 둔다
       action: SnackBarAction(label: '되돌리기', onPressed: undo),
     ));
 }

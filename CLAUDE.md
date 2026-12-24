@@ -86,7 +86,7 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
 
 - 찾기: 규칙 `lib/data/search.dart`(`searchAll`, 초성, 반복 일정은 다가오는 회차, `memory`·`auto` 노트는 뺌), 화면 `lib/screens/search_screen.dart`, Ctrl+K는 `HomeShell._onKey`. 새 종류의 기록을 만들면 `searchAll`에도 더한다.
 - 밀린 할 일: 규칙 `lib/data/overdue.dart`, 화면 `lib/screens/overdue_screen.dart`(`OverdueBanner`는 오늘·할 일 화면). **반복 할 일의 `due`를 아무 날로 옮기면 반복 요일이 바뀐다** → 옮기기 대신 `skipMissed`.
-- ⏱ 집중: 규칙 `lib/data/focus.dart`, 상태 `AppStore.focus`(이 기기에만, `focus_v1`), 화면·아래 줄 `lib/screens/focus_screen.dart`. 끝난 것을 적는 곳은 `FocusBar`(홈 틀에 늘 붙어 있음) → `settleFocus` 한 곳. 끝 알림은 `planReminders`의 `focus`. 할 일 밀기는 `TaskTile`: 줄을 없애지 않고 값만 바꾼다(`confirmDismiss` false).
+- ⏱ 집중: 규칙 `lib/data/focus.dart`, 상태 `AppStore.focus`(이 기기에만, `focus_v1`), 화면·아래 줄 `lib/screens/focus_screen.dart`. 끝난 것을 적는 곳은 `FocusBar`(홈 틀에 늘 붙어 있음) → `settleFocus` 한 곳. 끝 알림은 `planReminders`의 `focus`. 할 일 밀기는 `TaskTile`: 줄을 없애지 않고 값만 바꾼다(`confirmDismiss` false). 꾹 눌러 끌어 날짜 옮기기는 `TaskListScreen._draggable`·`_DropTray`. 되돌리기 스낵바는 꼭 `persist: false`(버튼이 있으면 X를 누를 때까지 남는 게 Flutter 기본).
 - 꾸준함 달력: `stats_screen.dart` `_Steady`, 셈은 `focus.dart`(`streak`·`dayLevel`). `doneLog`가 할 일마다 60개까지이고 지운 할 일의 기록은 빠지므로 오래된 날은 옅을 수 있다.
 
 - 다크 모드: 토큰 `Ui.*`(`lib/ui/kit.dart`)은 테마에 따라 바뀌는 값이라 **`const`로 쓸 수 없다** (`TextStyle(color: Ui.subtext)`처럼). 진한 바탕(`Ui.text`) 위 글자는 `Ui.onText`, 은은한 강조 바탕은 `Ui.soft`. 흰색·밝은 색을 하드코딩하지 말 것. 테마는 `lib/ui/theme_controller.dart`, 바뀌면 `MaterialApp`을 다시 만든다.

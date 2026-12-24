@@ -38,6 +38,7 @@ Future<void> showAddSheet(BuildContext context, {bool listen = false}) async {
       messenger.showSnackBar(SnackBar(
         content: Text('추가했어요 · ${undo.$1}'),
         duration: const Duration(seconds: 5),
+        persist: false,
         action: SnackBarAction(label: '되돌리기', onPressed: undo.$2),
       ));
     case 'ask':

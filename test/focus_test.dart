@@ -148,6 +148,64 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('꾹 눌러 끌기: 날짜 없음·묶음에 놓기, 되돌리기 알림은 저절로 사라짐', (tester) async {
+    tester.view.physicalSize = const Size(320, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final (store, t) = await open();
+    final today = DateUtils.dateOnly(DateTime.now());
+    t.due = today;
+    store
+      ..upsertTask(Task(id: 'r', title: '매일 운동', category: TaskCategory.etc, due: today, repeat: const Repeat(RepeatFreq.daily)))
+      ..upsertTask(Task(id: 'n', title: '언젠가', category: TaskCategory.etc));
+    await tester.pumpWidget(MyPlannerApp(store: store));
+    await tester.tap(find.text('할 일').last);
+    await tester.pumpAndSettle();
+    DateTime? due() => store.tasks.firstWhere((x) => x.id == 'a').due;
+    Future<TestGesture> hold(String title) async {
+      final g = await tester.startGesture(tester.getCenter(find.text(title).last));
+      await tester.pump(const Duration(milliseconds: 400));
+      await g.moveBy(const Offset(0, 20));
+      await tester.pump();
+      return g;
+    }
+
+    Future<void> drop(TestGesture g, Finder on) async {
+      await g.moveTo(tester.getCenter(on));
+      await tester.pump();
+      await g.up();
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.text('일주일 뒤'), findsNothing);
+    var g = await hold('보고서');
+    expect(find.text('일주일 뒤'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await drop(g, find.byIcon(Icons.event_busy_rounded));
+    expect((due(), find.text('일주일 뒤').evaluate().length), (null, 0));
+    expect(find.text('되돌리기'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('되돌리기'), findsNothing);
+    // 목록의 '오늘' 묶음에 바로 놓기 → 되돌리기
+    g = await hold('보고서');
+    await drop(g, find.text('매일 운동').last);
+    expect(due(), today);
+    await tester.tap(find.text('되돌리기'));
+    await tester.pumpAndSettle();
+    expect(due(), isNull);
+    // 빈 곳에 놓으면 그대로
+    g = await hold('보고서');
+    await drop(g, find.text('전체'));
+    expect(due(), isNull);
+    // 반복 할 일은 끌리지 않는다
+    g = await hold('매일 운동');
+    expect(find.text('일주일 뒤'), findsNothing);
+    await g.up();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('꾸준함 달력: 좁은 폰·넓은 화면에서 넘치지 않고 누르면 그날 이야기', (tester) async {
     final (store, t) = await open();
     t

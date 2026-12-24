@@ -23,7 +23,7 @@ class CrystalScreen extends StatelessWidget {
     final now = DateTime.now();
 
     return AppScaffold(
-      title: '💎 결정석 수익',
+      title: '결정석 수익',
       body: ListView(
         padding: const EdgeInsets.only(bottom: 48),
         children: [
@@ -489,7 +489,7 @@ class _GoalPanel extends StatelessWidget {
 
   /// 예상 달성: 앞 순위 목표까지 다 모아야 하므로 앞에서 남은 금액을 합쳐서 계산
   String _eta(Goal goal, double queueLeft, int weekly, int index) {
-    if (goal.target - goal.current <= 0) return '🏆 달성! (샀으면 눌러서 "샀어요")';
+    if (goal.target - goal.current <= 0) return '달성! (샀으면 눌러서 "샀어요")';
     if (weekly <= 0) return '보스를 등록하면 예상 기간이 나와요';
     final weeks = (queueLeft / weekly).ceil();
     final when = DateFormat('M/d').format(now.add(Duration(days: 7 * weeks)));
@@ -503,7 +503,7 @@ class _GoalPanel extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('🎯 메소 목표'),
+        title: const Text('메소 목표'),
         content: SizedBox(
           width: 360,
           child: Column(

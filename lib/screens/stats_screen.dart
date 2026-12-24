@@ -22,7 +22,7 @@ class StatsScreen extends StatelessWidget {
     final focusMonth = focus.entries.where((e) => e.key.startsWith(DateFormat('yyyy-MM').format(now))).fold(0, (a, e) => a + e.value);
     final hide = store.hideGames;
     return Scaffold(
-      appBar: AppBar(title: const Text('📊 통계')),
+      appBar: AppBar(title: const Text('통계')),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [

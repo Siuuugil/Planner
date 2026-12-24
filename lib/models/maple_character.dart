@@ -241,8 +241,8 @@ List<String> specUpAdvice(List<GearItem> gear) {
   String names(List<GearItem> l, String Function(GearItem) f) =>
       l.take(5).map(f).join(', ') + (l.length > 5 ? ' 외 ${l.length - 5}개' : '');
   return [
-    if (star.isNotEmpty) '⭐ 22성 미만 ${star.length}칸: ${names(star, (g) => '${g.slot} ${g.star}성')}',
-    if (pot.isNotEmpty) '🔮 잠재 올릴 만한 칸 ${pot.length}개: ${names(pot, (g) => '${g.slot}(${g.grade ?? '없음'})')}',
-    if (add.isNotEmpty) '➕ 에디셔널 ${add.length}칸: ${names(add, (g) => '${g.slot}(${g.addGrade ?? '없음'})')}',
+    if (star.isNotEmpty) '22성 미만 ${star.length}칸: ${names(star, (g) => '${g.slot} ${g.star}성')}',
+    if (pot.isNotEmpty) '잠재 올릴 만한 칸 ${pot.length}개: ${names(pot, (g) => '${g.slot}(${g.grade ?? '없음'})')}',
+    if (add.isNotEmpty) '에디셔널 ${add.length}칸: ${names(add, (g) => '${g.slot}(${g.addGrade ?? '없음'})')}',
   ];
 }

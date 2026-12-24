@@ -28,7 +28,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
     if (StoreScope.read(context).addCapture(_ctrl.text) == null) return;
     _ctrl.clear();
     ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('📥 수집함에 넣었어요'), duration: Duration(seconds: 2)));
+        .showSnackBar(const SnackBar(content: Text('수집함에 넣었어요'), duration: Duration(seconds: 2)));
   }
 
   @override
@@ -38,7 +38,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
     final list = store.recentCaptures;
     final waiting = list.where((c) => !c.done).length;
     return AppScaffold(
-      title: '📥 수집함',
+      title: '수집함',
       body: ListView(
         padding: const EdgeInsets.only(top: 12, bottom: 32),
         children: [

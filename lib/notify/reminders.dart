@@ -85,7 +85,7 @@ List<Reminder> planReminders(
   final f = store.focus;
   if (f != null && !f.paused) {
     final t = store.tasks.where((t) => t.id == f.taskId).firstOrNull;
-    add(Reminder('focus', f.endsAt!, f.rest ? '쉬는 시간 끝' : '⏱ ${f.minutes}분 집중 끝', t?.title ?? ''));
+    add(Reminder('focus', f.endsAt!, f.rest ? '쉬는 시간 끝' : '${f.minutes}분 집중 끝', t?.title ?? ''));
   }
 
   DateTime atHour(DateTime d) => DateTime(d.year, d.month, d.day, s.taskHour);
@@ -94,7 +94,7 @@ List<Reminder> planReminders(
     // 반복 일정은 날짜마다 펼쳐서 (회차마다 알림 키가 다름)
     for (final e in store.schedulesBetween(now, days + 1)) {
       if (e.done) continue;
-      final kind = e.gameId == null ? '📅 일정' : '🎮 게임 일정';
+      final kind = e.gameId == null ? '일정' : '게임 일정';
       final key = e.isRepeat ? 's:${e.id}:${dayKey(e.start)}' : 's:${e.id}';
       if (e.allDay) {
         add(Reminder(key, atHour(e.start), '$kind · 오늘', e.title));
@@ -112,7 +112,7 @@ List<Reminder> planReminders(
 
   for (final t in store.tasks) {
     if (t.done || t.due == null) continue;
-    add(Reminder('t:${t.id}', atHour(t.due!), '📜 오늘 마감 (${t.category.label})', t.title));
+    add(Reminder('t:${t.id}', atHour(t.due!), '오늘 마감 (${t.category.label})', t.title));
   }
 
   if (s.choreHoursBefore > 0) {
@@ -134,7 +134,7 @@ List<Reminder> planReminders(
           add(Reminder(
             'cd:${g.id}:$k',
             reset.subtract(before),
-            '⚔️ ${g.name} 일일 숙제 $left개 남음',
+            '${g.name} 일일 숙제 $left개 남음',
             '${s.choreHoursBefore}시간 뒤 초기화돼요',
           ));
         }
@@ -154,9 +154,9 @@ List<Reminder> planReminders(
           add(Reminder(
             'cw:${g.id}',
             reset.subtract(before),
-            '🛡️ ${g.name} 주간 숙제 $left개 남음',
+            '${g.name} 주간 숙제 $left개 남음',
             meso > 0
-                ? '💎 결정석 ${koreanNumber(meso)} 메소가 남았어요 · ${s.choreHoursBefore}시간 뒤 초기화'
+                ? '결정석 ${koreanNumber(meso)} 메소가 남았어요 · ${s.choreHoursBefore}시간 뒤 초기화'
                 : '${s.choreHoursBefore}시간 뒤 주간 초기화돼요',
           ));
         }
@@ -181,7 +181,7 @@ List<Reminder> planReminders(
   final b = StringBuffer(names.take(4).join(', '));
   if (names.length > 4) b.write(' 외 ${names.length - 4}개');
   if (missed > 0) {
-    b.write('\n놓치면 💎 ${koreanNumber(missed)} 메소');
+    b.write('\n놓치면 ${koreanNumber(missed)} 메소');
     // 한 주 속도 (주간 + 월간을 주 단위로)
     final weekly = g.chores
         .where((c) => c.isBoss)
@@ -189,8 +189,8 @@ List<Reminder> planReminders(
     final goal = g.crystalGoals.where((x) => !x.achieved).firstOrNull;
     if (goal != null && weekly > 0) {
       final days = (missed / weekly * 7).ceil();
-      if (days > 0) b.write(' · 🎯 ${goal.title} 약 $days일 밀려요');
+      if (days > 0) b.write(' · ${goal.title} 약 $days일 밀려요');
     }
   }
-  return (when: when, title: '🛡️ 주간 정산 · 안 잡은 보스 ${undone.length}개', body: b.toString());
+  return (when: when, title: '주간 정산 · 안 잡은 보스 ${undone.length}개', body: b.toString());
 }

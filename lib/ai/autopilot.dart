@@ -147,19 +147,19 @@ class Autopilot extends ChangeNotifier {
         lines.add('칙서에 넘김');
       } else {
         final brief = briefingText(plan, store, now);
-        if (sendEvent) store.addEvent('☀️ 오늘 브리핑', brief, url: '/');
+        if (sendEvent) store.addEvent('오늘 브리핑', brief, url: '/');
         lines.add('브리핑 보냄');
       }
       if (mondayReport && now.weekday == DateTime.monday) {
         final r = await ai.weeklyReport();
         if (sendEvent) {
-          store.addEvent('📊 주간 리포트', [r.body, ...r.bullets.take(3).map((b) => '· $b')].join('\n'), url: '/');
+          store.addEvent('주간 리포트', [r.body, ...r.bullets.take(3).map((b) => '· $b')].join('\n'), url: '/');
         }
         lines.add('주간 리포트 보냄');
       }
     } on ClaudeCliException catch (e) {
       lines.add('실패: ${e.message}');
-      if (sendEvent) store.addEvent('⚠️ 아침 브리핑 실패', 'PC의 Claude가 답하지 못했어요: ${e.message}');
+      if (sendEvent) store.addEvent('아침 브리핑 실패', 'PC의 Claude가 답하지 못했어요: ${e.message}');
     }
     lastResult = '${DateFormat('M/d HH:mm').format(now)} ${lines.join(' · ')}';
     final done = store.notes.where((n) => n.id == _dayId(now)).firstOrNull;
@@ -185,23 +185,23 @@ String briefingText(AiNote plan, AppStore store, DateTime now, {bool full = fals
   if (plan.body.isNotEmpty) b.writeln(full ? plan.body.trim() : plan.body.split('\n').first);
   if (today.isNotEmpty) {
     final f = today.first;
-    b.writeln('📅 일정 ${today.length}개 · 첫 일정 ${f.allDay ? '종일' : DateFormat('HH:mm').format(f.start)} ${f.title}');
+    b.writeln('일정 ${today.length}개 · 첫 일정 ${f.allDay ? '종일' : DateFormat('HH:mm').format(f.start)} ${f.title}');
   }
   if (due.isNotEmpty) {
     if (full) {
-      b.writeln('📜 오늘까지 ${due.length}개:');
+      b.writeln('오늘까지 ${due.length}개:');
       for (final t in due) {
         b.writeln('- ${t.title}${t.steps.isEmpty ? '' : ' (단계 ${t.stepsDone}/${t.steps.length}${t.steps.where((x) => !x.done).map((x) => ' · 다음: ${x.title}').take(1).join()})'}');
       }
     } else {
-      b.writeln('📜 오늘까지 ${due.length}개: ${due.take(3).map((t) => t.title).join(', ')}');
+      b.writeln('오늘까지 ${due.length}개: ${due.take(3).map((t) => t.title).join(', ')}');
     }
   }
   if (!store.hideGames) {
     final g = gameBriefLine(store, now);
     if (g != null) b.writeln(g);
   }
-  if (full && plan.blocks.isNotEmpty) b.writeln('⏰ 비서가 짠 시간표:');
+  if (full && plan.blocks.isNotEmpty) b.writeln('비서가 짠 시간표:');
   for (final blk in full ? plan.blocks : plan.blocks.take(4)) {
     b.writeln(full ? '- ${blk.start}–${blk.end} ${blk.title}${blk.note.isEmpty ? '' : ' (${blk.note})'}' : '${blk.start} ${blk.title}');
   }
@@ -229,7 +229,6 @@ String? gameBriefLine(AppStore store, DateTime now) {
   }
   if (daily == 0 && bosses == 0) return null;
   return [
-    '🎮',
     if (daily > 0) '오늘 숙제 $daily개',
     if (bosses > 0) '이번 주 남은 보스 $bosses개 (약 ${koreanNumber(meso)} 메소)',
   ].join(' ');

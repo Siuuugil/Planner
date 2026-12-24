@@ -159,5 +159,5 @@ List<Map<String, String>> widgetItems(AppStore store, DateTime now, {int max = 4
     if (today.length > 3) '  … 일정 ${today.length - 3}개 더',
   ];
   final empty = today.isEmpty && due.isEmpty && chores == 0;
-  return (title, empty ? '오늘은 남은 일이 없어요 🎉' : lines.join('\n'));
+  return (title, empty ? '오늘은 남은 일이 없어요' : lines.join('\n'));
 }

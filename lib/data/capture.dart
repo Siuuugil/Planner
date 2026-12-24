@@ -36,7 +36,7 @@ class ShareIntake {
       if (text == null) return;
       if (store.addCapture(text) != null) {
         // 첫 화면이 그려진 뒤에 안내
-        WidgetsBinding.instance.addPostFrameCallback((_) => _toast('📥 수집함에 넣었어요'));
+        WidgetsBinding.instance.addPostFrameCallback((_) => _toast('수집함에 넣었어요'));
       }
     } on PlatformException catch (e) {
       debugPrint('share intake: $e');
@@ -53,13 +53,13 @@ Future<void> showCaptureDialog(BuildContext context, AppStore store) async {
   void submit(BuildContext dialog) {
     if (store.addCapture(ctrl.text) == null) return;
     Navigator.pop(dialog);
-    messenger.showSnackBar(const SnackBar(content: Text('📥 수집함에 넣었어요'), duration: Duration(seconds: 2)));
+    messenger.showSnackBar(const SnackBar(content: Text('수집함에 넣었어요'), duration: Duration(seconds: 2)));
   }
 
   await showDialog<void>(
     context: context,
     builder: (dialog) => AlertDialog(
-      title: const Text('📥 수집'),
+      title: const Text('수집'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

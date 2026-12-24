@@ -61,7 +61,7 @@ void main() {
   test('브리핑 + 월요일 리포트를 PC 마을 event 행으로 보낸다', () async {
     await pilot('A').tick();
     final events = store.pending.values.where((r) => r.kind == 'event').toList();
-    expect(events.map((e) => e.data!['title']), ['☀️ 오늘 브리핑', '📊 주간 리포트']);
+    expect(events.map((e) => e.data!['title']), ['오늘 브리핑', '주간 리포트']);
     final body = events.first.data!['body'] as String;
     expect(body, allOf(contains('보고서 먼저 끝내요'), contains('14:00 주간회의'), contains('분기 보고서'), contains('09:00 보고서')));
     expect(events.first.data!['source'], 'planner');
@@ -74,7 +74,7 @@ void main() {
     final p = pilot('A')..mergeDecree = true;
     await p.tick();
     final events = store.pending.values.where((r) => r.kind == 'event').map((e) => e.data!['title']).toList();
-    expect(events, ['📊 주간 리포트']); // 브리핑은 event로 안 감
+    expect(events, ['주간 리포트']); // 브리핑은 event로 안 감
     final brief = store.notes.firstWhere((n) => n.id == 'brief:2026-11-16');
     expect(brief.type, 'auto');
     expect(brief.body, allOf(contains('보고서 먼저 끝내요'), contains('- 분기 보고서'), contains('- 09:00–11:00 보고서')));
@@ -85,7 +85,7 @@ void main() {
     final a = pilot('A'), b = pilot('B');
     await Future.wait([a.tick(), b.tick()]);
     expect(asked.toSet().length, 1); // 한 대만 Claude 에게 물음
-    expect(store.pending.values.where((r) => r.kind == 'event' && r.data!['title'] == '☀️ 오늘 브리핑').length, 1);
+    expect(store.pending.values.where((r) => r.kind == 'event' && r.data!['title'] == '오늘 브리핑').length, 1);
   });
 
   test('휴대폰으로 보내기를 끄면 event 없이 앱에만', () async {

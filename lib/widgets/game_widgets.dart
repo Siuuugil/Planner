@@ -129,7 +129,8 @@ class GoalTile extends StatelessWidget {
           children: [
             Row(
               children: [
-                if (goal.achieved) const Text('🏆 '),
+                if (goal.achieved)
+                  Padding(padding: const EdgeInsets.only(right: 6), child: Icon(Icons.emoji_events_outlined, size: 18, color: Ui.accent)),
                 Expanded(
                   child: Text(
                     showGame ? '[${game.name}] ${goal.title}' : goal.title,
@@ -146,8 +147,8 @@ class GoalTile extends StatelessWidget {
             Text(
               [
                 '${fmt(goal.start)} → ${fmt(goal.current)} / ${fmt(goal.target)}${goal.unit}',
-                if (goal.autoCharId != null) '🔗 캐릭터 자동 갱신',
-                if (goal.autoMetric == 'crystal') '💎 결정석 자동 누적',
+                if (goal.autoCharId != null) '캐릭터 자동 갱신',
+                if (goal.autoMetric == 'crystal') '결정석 자동 누적',
               ].join('  ·  '),
               style: TextStyle(color: Ui.subtext, fontSize: 13),
             ),
@@ -596,7 +597,7 @@ Future<void> showPartyTimeDialog(BuildContext context, Game game, Chore chore) a
     context: context,
     builder: (d) => StatefulBuilder(
       builder: (d, setD) => AlertDialog(
-        title: Text('🕒 ${chore.title} 파티 시간'),
+        title: Text('${chore.title} 파티 시간'),
         content: SizedBox(
           width: 360,
           child: Column(
@@ -651,7 +652,7 @@ Future<void> showPartyTimeDialog(BuildContext context, Game game, Chore chore) a
     final first = today.add(Duration(days: (weekday - today.weekday + 7) % 7));
     store.upsertSchedule(Schedule(
       id: 'party-${chore.id}',
-      title: '🛡️ ${chore.title} 파티',
+      title: '${chore.title} 파티',
       start: DateTime(first.year, first.month, first.day, time.hour, time.minute),
       gameId: game.id,
       repeat: const Repeat(RepeatFreq.weekly),

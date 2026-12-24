@@ -28,14 +28,14 @@ class NexonImage extends StatelessWidget {
         width: size,
         height: size,
         child: url.isEmpty
-            ? const Center(child: Text('🍁', style: TextStyle(fontSize: 28)))
+            ? Center(child: Icon(Icons.person_outline, size: 28, color: Ui.subtext))
             : Image.network(
                 url,
                 fit: BoxFit.contain,
                 filterQuality: FilterQuality.none,
                 webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
                 errorBuilder: (_, _, _) =>
-                    const Center(child: Text('🍁', style: TextStyle(fontSize: 28))),
+                    Center(child: Icon(Icons.person_outline, size: 28, color: Ui.subtext)),
               ),
       );
 }
@@ -92,7 +92,7 @@ class CharacterRow extends StatelessWidget {
                   GaugeBar(value: c.expRate / 100, height: 14, label: 'EXP ${c.expRate.toStringAsFixed(3)}%'),
                   if (c.combatPower != null) ...[
                     const SizedBox(height: 3),
-                    Text('⚔️ 전투력 ${koreanNumber(c.combatPower!)}', style: const TextStyle(fontSize: 13)),
+                    Text('전투력 ${koreanNumber(c.combatPower!)}', style: const TextStyle(fontSize: 13)),
                   ],
                 ],
               ),
@@ -155,7 +155,7 @@ class _SearchDialogState extends State<_SearchDialog> {
     final already = _found != null &&
         widget.maple.store.characters.any((c) => c.ocid == _found!.character.ocid);
     return AlertDialog(
-      title: const Text('🔍 캐릭터 검색'),
+      title: const Text('캐릭터 검색'),
       content: SizedBox(
         width: 400,
         child: Column(

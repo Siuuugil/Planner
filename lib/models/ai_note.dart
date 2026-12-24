@@ -39,6 +39,9 @@ class AiNote {
     this.audio,
     this.by,
     this.claimedAt,
+    this.remembered = const [],
+    this.memoryChanges = const [],
+    this.pinned = false,
   })  : blocks = blocks ?? [],
         bullets = bullets ?? [],
         actions = actions ?? [];
@@ -79,6 +82,16 @@ class AiNote {
   /// PC가 요청을 잡은 시각 (오래되면 다른 PC가 이어받음)
   final DateTime? claimedAt;
 
+  /// 이 대화에서 새로 기억한 것들의 노트 id ('mem:…'). 글은 그 기억 노트에서 읽어, 고치거나 지우면 바로 따라온다
+  final List<String> remembered;
+
+  /// 이 대화에서 고쳐 쓴 기억: `{id, from, to, state?}`. state: 없음 = 바꿈, 'ask' = 고정한 기억이라 물어보는 중,
+  /// 'undone' = 되돌림, 'kept' = 그대로 두기로 함
+  final List<Map<String, dynamic>> memoryChanges;
+
+  /// 기억 노트(type 'memory')에서: 고정 (개수가 넘쳐도 안 지우고, 고칠 때 먼저 물어본다)
+  final bool pinned;
+
   bool get waiting => status == 'pending' || status == 'working';
 
   /// 답 글은 나왔고 '내 목소리' 음성을 만드는 중 (다 되면 status 가 지워지고 그때 읽는다)
@@ -99,6 +112,9 @@ class AiNote {
         if (audio != null) 'audio': audio,
         if (by != null) 'by': by,
         if (claimedAt != null) 'claimedAt': claimedAt!.toIso8601String(),
+        if (remembered.isNotEmpty) 'remembered': remembered,
+        if (memoryChanges.isNotEmpty) 'memoryChanges': memoryChanges,
+        if (pinned) 'pinned': true,
       };
 
   factory AiNote.fromJson(Map<String, dynamic> j) => AiNote(
@@ -116,17 +132,33 @@ class AiNote {
         audio: j['audio'] as String?,
         by: j['by'] as String?,
         claimedAt: j['claimedAt'] == null ? null : DateTime.tryParse(j['claimedAt'] as String),
+        remembered: [for (final r in (j['remembered'] is List ? j['remembered'] as List : const [])) '$r'],
+        memoryChanges: [
+          for (final c in (j['memoryChanges'] is List ? j['memoryChanges'] as List : const []))
+            if (c is Map) c.cast<String, dynamic>(),
+        ],
+        pinned: j['pinned'] == true,
       );
 
-  AiNote withStatus(String? s) => AiNote(
-        id: id, type: type, title: title, body: body, createdAt: createdAt, date: date,
-        blocks: blocks, bullets: bullets, actions: actions, status: s,
-        emotion: emotion, audio: audio, by: by, claimedAt: claimedAt,
-      );
-
-  AiNote withVoice({String? emotion, String? audio}) => AiNote(
+  AiNote _with({
+    String? status,
+    String? emotion,
+    String? audio,
+    List<String>? remembered,
+    List<Map<String, dynamic>>? memoryChanges,
+  }) =>
+      AiNote(
         id: id, type: type, title: title, body: body, createdAt: createdAt, date: date,
         blocks: blocks, bullets: bullets, actions: actions, status: status,
         emotion: emotion ?? this.emotion, audio: audio ?? this.audio, by: by, claimedAt: claimedAt,
+        remembered: remembered ?? this.remembered, memoryChanges: memoryChanges ?? this.memoryChanges,
+        pinned: pinned,
       );
+
+  AiNote withStatus(String? s) => _with(status: s);
+
+  AiNote withVoice({String? emotion, String? audio}) => _with(status: status, emotion: emotion, audio: audio);
+
+  AiNote withMemory({List<String>? remembered, List<Map<String, dynamic>>? changes}) =>
+      _with(status: status, remembered: remembered, memoryChanges: changes);
 }

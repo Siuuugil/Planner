@@ -49,7 +49,7 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
 
 - **Supabase Storage `voice` 버킷** (비공개, 최대 5MB, mp3/wav): AI 답을 '내 목소리'로 만든 음성. 경로 `<user_id>/<노트 id>.mp3`, RLS로 본인 폴더만. 재생은 서명 URL(10분). 대화를 지우면 파일도 지움 (`AiService.deleteChats`·`deleteChatPart`). PC 앱이 켠 지 1분 뒤 어느 노트에도 안 쓰이는 파일을 정리한다 (SQL로는 storage 파일을 못 지움 — Storage API만).
 - **`ai` 행 type `auto`** (id `auto:<날짜>`): 그날 AI 자동 실행을 잡은 PC 표시 (`by`·`claimedAt`, 여러 PC 중 한 대만). id `brief:<날짜>`(같은 type `auto`, `body` = 긴 브리핑 `briefingText(full: true)`): 설정 "마을 아침 칙서에 합치기"(`Autopilot.mergeDecree`, `auto_merge_decree`)를 켜면 브리핑 event 대신 이걸 남기고 PC 마을 칙서가 읽어 한 통으로 보낸다 (llm-wiki `plannerBrief`, 요즘 오던 브리핑이 없으면 칙서 시각부터 1시간 반까지 기다림). 주간 정산 event를 보낸 표시는 id `settle:<게임 id>:<주 키>`. 화면엔 안 보임.
-- **`ai` 행 type `memory`** (id `mem:<시각>`, `title` = 한 줄): AI 대화 기억. 대화 답 JSON의 `remember`로 쌓이고(최대 40개) 대화·오늘 계획 프롬프트에 `[기억]`으로 들어간다. 설정에서 보기·지우기.
+- **`ai` 행 type `memory`** (id `mem:<시각>`, `title` = 한 줄, `pinned` = 고정): AI 대화 기억. 대화 답 JSON의 `remember`(새 기억)·`revise`(`{from,to}` 고쳐 쓰기)로 바뀌고, 대화·오늘 계획 프롬프트에 `[기억]`으로 들어간다. 고정 안 한 것은 최대 40개, 고정은 10개. 대화 노트에는 `remembered`(기억 id들)·`memoryChanges`(`{id,from,to,state?}`, 고정한 기억이면 `ask`로 물어봄)가 남아 답 아래에 보인다. 화면은 `lib/screens/memory_sheet.dart`(폰·웹도).
 - `inbox` 행에는 PC 마을이 DM을 보낸 뒤 `announced: true`가 붙는다 (버튼을 누르기 전까지 `deleted`는 false).
 - 대화 한쪽만 지우면 `title`(내 말) 또는 `body`(답)를 빈 글로 저장, 둘 다 비면 행을 지운다.
 - **`ai` 행의 대화 상태** (`AiNote.status`): 폰·웹은 질문을 `{type:'chat', status:'pending'}`로 쓰고, PC 앱이 `'working'`으로 잡은 뒤 답을 채우며 `status`를 지운다 (`null` = 답 완료, `'error'` = 실패). 내 목소리를 쓰면 글 답을 먼저 `'voice'`로 저장하고(글은 보이되 아직 안 읽음), 음성이 붙으면 `null`. 여러 PC가 켜져 있으면 `by`(기기 id)로 한 대만 답한다. 다른 앱이 `ai` 행을 읽을 때 이 값을 참고.
@@ -84,6 +84,8 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
   - 메이플 장비는 **메이플 공식 장비창 배치 그대로**(`EquipGrid`), 보스 줄엔 **보스 사진**(`BossIcon`, `assets/bosses/`)을 꼭 보여 준다.
   - 설정은 7묶음(`SettingsScreen(group:)`: view·noti·ai·voice·game·pc·backup), 비서는 세그먼트(`AiScreen(initialTab:)`), PC 1180px 이상은 오늘 탭 오른쪽에 이번 주 + 비서 대화.
 
+- **이모지를 화면·알림 글에 넣지 않는다** (2026-12-24 사용자 요청, 필요하면 `Icons`). 예외: 동기화로 비교하는 일정 제목 `☀️ 썬데이 메이플`(바꾸면 옛 버전 기기와 서로 고쳐 씀).
+- 비서가 답하는 중 표시는 하나만: 대화는 말풍선 아래(`AiService.asking`·대기 노트), 나머지 작업은 비서 화면 위(`running`).
 - 찾기: 규칙 `lib/data/search.dart`(`searchAll`, 초성, 반복 일정은 다가오는 회차, `memory`·`auto` 노트는 뺌), 화면 `lib/screens/search_screen.dart`, Ctrl+K는 `HomeShell._onKey`. 새 종류의 기록을 만들면 `searchAll`에도 더한다.
 - 밀린 할 일: 규칙 `lib/data/overdue.dart`, 화면 `lib/screens/overdue_screen.dart`(`OverdueBanner`는 오늘·할 일 화면). **반복 할 일의 `due`를 아무 날로 옮기면 반복 요일이 바뀐다** → 옮기기 대신 `skipMissed`.
 - ⏱ 집중: 규칙 `lib/data/focus.dart`, 상태 `AppStore.focus`(이 기기에만, `focus_v1`), 화면·아래 줄 `lib/screens/focus_screen.dart`. 끝난 것을 적는 곳은 `FocusBar`(홈 틀에 늘 붙어 있음) → `settleFocus` 한 곳. 끝 알림은 `planReminders`의 `focus`. 할 일 밀기는 `TaskTile`: 줄을 없애지 않고 값만 바꾼다(`confirmDismiss` false).

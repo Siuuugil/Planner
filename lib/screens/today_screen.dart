@@ -404,7 +404,7 @@ class _TimelineRow extends StatelessWidget {
       time: s.allDay ? '종일' : _hm(s.start),
       title: s.title,
       tags: [Tag(game != null ? '게임' : '일정', kind: game != null ? TagKind.game : TagKind.schedule)],
-      sub: [if (s.isRepeat) '🔁 ${s.repeat!.label(s.root.start)}', if (s.memo.isNotEmpty) s.memo].join(' · '),
+      sub: [if (s.isRepeat) s.repeat!.label(s.root.start), if (s.memo.isNotEmpty) s.memo].join(' · '),
       bar: game != null ? Ui.purple : Ui.blue,
       done: s.done,
       past: past,

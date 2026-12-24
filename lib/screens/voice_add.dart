@@ -46,7 +46,7 @@ Future<void> showAddSheet(BuildContext context, {bool listen = false}) async {
       nav.push(MaterialPageRoute(builder: (_) => AiScreen(initialTab: 4, villageText: text)));
     case 'capture':
       store.addCapture(text);
-      messenger.showSnackBar(const SnackBar(content: Text('📥 수집함에 넣었어요'), duration: Duration(seconds: 2)));
+      messenger.showSnackBar(const SnackBar(content: Text('수집함에 넣었어요'), duration: Duration(seconds: 2)));
     case 'schedule':
       if (context.mounted) showScheduleEditor(context);
     case 'task':
@@ -231,7 +231,7 @@ class _AddSheetState extends State<_AddSheet> {
                       onPressed: () => setState(() => _ctrl.text = ex),
                     ),
                   ActionChip(
-                    label: const Text('🏘 마을에 묻기'),
+                    label: const Text('마을에 묻기'),
                     onPressed: () => _done('village'),
                   ),
                   ActionChip(

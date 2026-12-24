@@ -99,7 +99,7 @@ class NotifyService extends ChangeNotifier {
 
   Future<void> test() => _plugin.show(
         id: 1,
-        title: '🍁 마이플래너',
+        title: '마이플래너',
         body: '알림이 잘 와요!',
         notificationDetails: _details,
       );

@@ -7,6 +7,7 @@ import '../data/store_scope.dart';
 import '../models/ai_note.dart';
 import '../ui/kit.dart';
 import 'chat_screen.dart';
+import 'memory_sheet.dart';
 import 'village_ask_screen.dart';
 
 /// A안 비서: 위 바 + 연결 상태 한 줄, 세그먼트 [대화 | 오늘 계획 | 리포트 | 코치 | 마을]로 AI 기능을 한 곳에
@@ -30,6 +31,7 @@ class _AiScreenState extends State<AiScreen> {
   Widget build(BuildContext context) {
     final ai = AiScope.of(context);
     final pc = ai != null && ai.supported ? ai : null;
+    StoreScope.of(context); // 기억 개수가 바뀌면 다시 그림
     final status = pc != null
         ? '이 PC가 답해요 · ${chatPersonas[pc.persona] ?? '비서'} 말투 · ${AiService.chatModels[pc.chatModel] ?? '보통'} 속도'
         : 'PC 앱이 같은 계정으로 켜져 있으면 PC가 답해요';
@@ -52,6 +54,11 @@ class _AiScreenState extends State<AiScreen> {
                       decoration: BoxDecoration(color: pc != null ? Ui.green : Ui.ring, shape: BoxShape.circle)),
                   const SizedBox(width: 8),
                   Expanded(child: Text(status, style: TextStyle(fontSize: 13, color: Ui.subtext))),
+                  if (ai != null)
+                    TextButton(
+                      onPressed: () => showMemorySheet(context),
+                      child: Text('기억 ${ai.memories.length}개', style: const TextStyle(fontSize: 13)),
+                    ),
                 ]),
               ),
               Padding(
@@ -62,7 +69,8 @@ class _AiScreenState extends State<AiScreen> {
                   onChanged: (v) => setState(() => _tab = v),
                 ),
               ),
-              if (pc?.running != null)
+              // 대화 칸에서는 말풍선 아래에만 '답하는 중'을 보여 준다
+              if (pc?.running != null && !(_tab == 0 && pc!.chatting))
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
                   child: Row(children: [

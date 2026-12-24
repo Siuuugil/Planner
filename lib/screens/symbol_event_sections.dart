@@ -28,7 +28,7 @@ class SymbolSection extends StatelessWidget {
       subtitle: c.symbols.isEmpty
           ? '캐릭터를 갱신하면 심볼을 불러와요'
           : open.isEmpty
-              ? '모든 심볼이 만렙이에요 🎉'
+              ? '모든 심볼이 만렙이에요'
               : '만렙 안 된 심볼 ${open.length}개${longest == null ? '' : ' · 전부 만렙까지 약 $longest일'}'
                   '${maple.autoSymbolChore ? ' · 일일 퀘스트는 숙제에 자동으로 들어가요' : ''}',
       trailing: IconButton(

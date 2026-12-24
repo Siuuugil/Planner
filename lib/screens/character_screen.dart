@@ -242,12 +242,12 @@ class _GoalsPanel extends StatelessWidget {
               runSpacing: 8,
               children: [
                 OutlinedButton.icon(
-                  icon: const Text('🎯'),
+                  icon: const Icon(Icons.flag_outlined, size: 18),
                   label: const Text('레벨 목표'),
                   onPressed: () => _addGoal(context, store, 'level'),
                 ),
                 OutlinedButton.icon(
-                  icon: const Text('⚔️'),
+                  icon: const Icon(Icons.trending_up, size: 18),
                   label: const Text('전투력 목표'),
                   onPressed: c.combatPower == null ? null : () => _addGoal(context, store, 'combat'),
                 ),
@@ -270,7 +270,7 @@ class _GoalsPanel extends StatelessWidget {
       context: context,
       builder: (d) => StatefulBuilder(
         builder: (d, setD) => AlertDialog(
-          title: Text(isLevel ? '🎯 레벨 목표' : '⚔️ 전투력 목표'),
+          title: Text(isLevel ? '레벨 목표' : '전투력 목표'),
           content: SizedBox(
             width: 360,
             child: Column(
@@ -440,10 +440,10 @@ class _SpecUpCheck extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('📈 스펙업 체크', style: TextStyle(fontWeight: FontWeight.w700)),
+            const Text('스펙업 체크', style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
             if (advice.isEmpty)
-              const Text('22성·잠재·에디셔널 다 챙겼어요 👍', style: TextStyle(fontSize: 13))
+              const Text('22성·잠재·에디셔널 다 챙겼어요', style: TextStyle(fontSize: 13))
             else
               for (final a in advice)
                 Padding(

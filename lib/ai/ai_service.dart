@@ -253,8 +253,9 @@ actions 종류:
 - {"type":"check_chore","chore":"[상황]에 있는 숙제·보스 이름 그대로"}
 - {"type":"add_steps","task":"할 일 제목","steps":["단계1","단계2"]}  (큰 일을 쪼개 달라고 하면 그 할 일 안에 단계로)
 
-형식: {"reply":"답","emotion":"neutral","actions":[...],"remember":[]}  (제안할 게 없으면 actions는 [])
-remember: 사용자가 이번에 새로 알려 준, 앞으로도 참고할 만한 사실(취향·습관·요일별 패턴·사람·건강 등)을 한 줄씩 짧게. 없거나 이미 [기억]에 있으면 [].
+형식: {"reply":"답","emotion":"neutral","actions":[...],"remember":[],"revise":[]}  (제안할 게 없으면 actions는 [])
+remember: 사용자가 이번에 새로 알려 준, 앞으로도 참고할 만한 사실(취향·습관·요일별 패턴·사람·건강 등)을 한 줄씩 짧게. 기억해 달라고 한 것은 꼭 넣고, 이번 한 번뿐인 일은 넣지 마. 없거나 이미 [기억]에 있으면 [].
+revise: [기억]에 있는 사실이 앞으로 계속 달라진다고 사용자가 분명히 말했을 때만 {"from":"[기억]의 줄 그대로","to":"바뀐 한 줄"}. 같은 내용을 remember에 또 넣지 마. "내일만"·"이번 주만"·"오늘은"처럼 잠깐인 일이나 확실하지 않은 말이면 [].
 emotion: 답을 소리 내어 읽을 때의 말투. neutral(보통) · happy(축하·칭찬) · calm(위로·차분) · sad(아쉬움·걱정) · excited(신남·응원) 중 하나
 
 ${memories.isEmpty ? '' : '[기억] (예전 대화에서 사용자가 알려 준 것. 답이나 계획에 자연스럽게 반영)\n${memories.map((m) => '- $m').join('\n')}\n\n'}[상황]
@@ -382,6 +383,8 @@ class AiService extends ChangeNotifier {
       audio: question ? c.audio : null,
       by: c.by,
       claimedAt: c.claimedAt,
+      remembered: question ? c.remembered : const [],
+      memoryChanges: question ? c.memoryChanges : const [],
     ));
   }
 
@@ -495,13 +498,12 @@ class AiService extends ChangeNotifier {
 
       final req = first;
       try {
-        final json = await _ask('폰·웹 대화', _chatPromptFor(req.title, excludeId: req.id), model: chatModel);
+        final json = await _ask(remoteChatJob, _chatPromptFor(req.title, excludeId: req.id), model: chatModel);
         final ans = parseChat(json, req.title, req.createdAt);
-        _rememberSafe(json);
-        await _saveAnswer(AiNote(
+        await _saveAnswer(_rememberSafe(json, AiNote(
             id: req.id, type: 'chat', title: req.title, body: ans.body, createdAt: req.createdAt,
-            actions: ans.actions, emotion: ans.emotion, by: me));
-        if (notifyRemoteAnswer) store.addEvent('💬 ${req.title}', ans.body);
+            actions: ans.actions, emotion: ans.emotion, by: me)));
+        if (notifyRemoteAnswer) store.addEvent('비서 답: ${req.title}', ans.body);
       } on ClaudeCliException catch (e) {
         store.saveNote(AiNote(
             id: req.id, type: 'chat', title: req.title, body: 'PC에서 답하지 못했어요: ${e.message}',
@@ -519,11 +521,13 @@ class AiService extends ChangeNotifier {
     store.saveNote(AiNote(id: 'chat:${now.microsecondsSinceEpoch}', type: 'chat', title: message, body: '', createdAt: now, status: 'pending'));
   }
 
-  /// 대화 기억: AI가 대화에서 알게 된 사실 (`ai` 행 type 'memory', title = 한 줄). 최근 순
+  /// 대화 기억: AI가 대화에서 알게 된 사실 (`ai` 행 type 'memory', title = 한 줄). 고정한 것 먼저, 그다음 최근 순
   List<AiNote> get memories => store.notes.where((n) => n.type == 'memory').toList()
-    ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    ..sort((a, b) => a.pinned != b.pinned ? (a.pinned ? -1 : 1) : b.createdAt.compareTo(a.createdAt));
 
+  /// 고정하지 않은 기억의 한도 (넘으면 오래된 것부터 지움)
   static const maxMemories = 40;
+  static const maxPinned = 10;
 
   /// 대화에서 알게 된 걸 기억할지 (기본 켜짐)
   bool get remember => _prefs.getBool('ai_remember') ?? true;
@@ -533,34 +537,86 @@ class AiService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 기억 저장이 실패해도 답은 꼭 저장되게
-  void _rememberSafe(Map<String, dynamic> json) {
+  /// 답에 딸려 온 기억을 저장하고, 무엇을 기억·수정했는지 [note]에 적어 돌려준다. 실패해도 답은 꼭 저장되게
+  AiNote _rememberSafe(Map<String, dynamic> json, AiNote note) {
     try {
-      _remember(json);
+      return _remember(json, note);
     } catch (e) {
       debugPrint('대화 기억 저장 실패: $e');
+      return note;
     }
   }
 
-  void _remember(Map<String, dynamic> json) {
-    if (!remember) return;
-    final known = memories.map((m) => m.title.trim()).toSet();
+  AiNote _remember(Map<String, dynamic> json, AiNote note) {
+    if (!remember) return note;
+    String clean(Object? v) => '${v ?? ''}'.trim().replaceFirst(RegExp(r'^-\s+'), '');
+    final before = memories;
+    final known = before.map((m) => m.title.trim()).toSet();
     final now = DateTime.now();
-    var i = 0;
+    final added = <String>[];
+    final changes = <Map<String, dynamic>>[];
+
+    void add(String t) {
+      if (t.isEmpty || t.length > 120 || !known.add(t)) return;
+      final id = 'mem:${now.microsecondsSinceEpoch + added.length}';
+      store.saveNote(AiNote(id: id, type: 'memory', title: t, body: '', createdAt: now));
+      added.add(id);
+    }
+
+    // 고쳐 쓰기: 고정한 기억은 바로 안 바꾸고 물어본다. 가리키는 기억을 못 찾으면 새 기억으로
+    final revise = json['revise'];
+    for (final r in revise is List ? revise : const []) {
+      if (r is! Map) continue;
+      final from = clean(r['from']), to = clean(r['to']);
+      if (to.isEmpty || to.length > 120 || known.contains(to)) continue;
+      final m = before.where((m) => m.title.trim() == from).firstOrNull;
+      if (m == null) {
+        add(to);
+        continue;
+      }
+      if (changes.any((c) => c['id'] == m.id)) continue;
+      known.add(to);
+      if (!m.pinned) editMemory(m, to);
+      changes.add({'id': m.id, 'from': m.title, 'to': to, if (m.pinned) 'state': 'ask'});
+    }
+
     final raw = json['remember'];
     // 모델이 목록 대신 문장 하나로 주기도 한다
-    final items = raw is List ? raw : (raw is String ? [raw] : const []);
-    for (final r in items) {
-      final t = '$r'.trim();
-      if (t.isEmpty || t.length > 120 || known.contains(t)) continue;
-      known.add(t);
-      store.saveNote(AiNote(
-          id: 'mem:${now.microsecondsSinceEpoch + i++}', type: 'memory', title: t, body: '', createdAt: now));
+    for (final r in raw is List ? raw : (raw is String ? [raw] : const [])) {
+      add(clean(r));
     }
-    // 오래된 것부터 정리
-    for (final old in memories.skip(maxMemories)) {
+    // 오래된 것부터 정리 (고정한 것은 빼고)
+    for (final old in memories.where((m) => !m.pinned).skip(maxMemories)) {
       store.deleteNote(old);
     }
+    return note.withMemory(remembered: added, changes: changes);
+  }
+
+  /// 기억 한 줄 고치기 (빈 글이면 지운다)
+  void editMemory(AiNote m, String text) {
+    final t = text.trim();
+    if (t.isEmpty) {
+      store.deleteNote(m);
+    } else if (t != m.title) {
+      store.saveNote(AiNote(id: m.id, type: 'memory', title: t, body: '', createdAt: m.createdAt, pinned: m.pinned));
+    }
+  }
+
+  bool get canPin => memories.where((m) => m.pinned).length < maxPinned;
+
+  void pinMemory(AiNote m, bool pinned) {
+    if (pinned && !canPin) return;
+    store.saveNote(AiNote(id: m.id, type: 'memory', title: m.title, body: '', createdAt: m.createdAt, pinned: pinned));
+  }
+
+  /// 대화에서 고쳐 쓴 기억에 답하기: 되돌리기('undone') · 고정한 기억 바꾸기(null) · 그대로 두기('kept')
+  void settleMemoryChange(AiNote chat, Map<String, dynamic> change, String? state) {
+    final m = store.notes.where((n) => n.id == change['id']).firstOrNull;
+    if (m != null && state != 'kept') editMemory(m, '${state == 'undone' ? change['from'] : change['to']}');
+    store.saveNote(chat.withMemory(changes: [
+      for (final c in chat.memoryChanges)
+        c['id'] == change['id'] ? {'id': c['id'], 'from': c['from'], 'to': c['to'], 'state': ?state} : c,
+    ]));
   }
 
   void addMemory(String text) {
@@ -579,6 +635,11 @@ class AiService extends ChangeNotifier {
     _prefs.setString('chat_model', v);
     notifyListeners();
   }
+
+  /// 대화 작업 이름 ([running]). 대화 칸은 말풍선 아래에 따로 표시하므로 위쪽 공용 표시를 뺀다
+  static const chatJob = '대화', remoteChatJob = '폰·웹 대화';
+
+  bool get chatting => running == chatJob || running == remoteChatJob;
 
   Future<Map<String, dynamic>> _ask(String what, String prompt, {String? model}) async {
     if (running != null) throw ClaudeCliException('AI가 "$running" 작업 중이에요. 끝나면 다시 해 주세요.');
@@ -636,14 +697,25 @@ class AiService extends ChangeNotifier {
     return note;
   }
 
+  /// 이 PC에서 지금 답하는 중인 질문. 화면을 옮겨 다녀도 말풍선과 '답하는 중' 표시가 남게 여기 둔다
+  String? asking;
+
   /// 대화 한 번 (최근 6번의 대화를 함께 보낸다)
   Future<AiNote> chat(String message) async {
     final now = DateTime.now();
-    final json = await _ask('대화', _chatPromptFor(message), model: chatModel);
-    final note = parseChat(json, message, now);
-    _rememberSafe(json);
-    unawaited(_saveAnswer(note));
-    return note;
+    final mine = running == null; // 다른 작업 중이면 아래 _ask가 거절한다
+    if (mine) asking = message;
+    try {
+      final json = await _ask(chatJob, _chatPromptFor(message), model: chatModel);
+      final note = _rememberSafe(json, parseChat(json, message, now));
+      unawaited(_saveAnswer(note));
+      return note;
+    } finally {
+      if (mine) {
+        asking = null;
+        notifyListeners();
+      }
+    }
   }
 
   /// 답 저장: 글부터 바로 보여 주고(status 'voice'), 내 목소리 음성은 다 만들어지면 붙인다.
@@ -660,8 +732,10 @@ class AiService extends ChangeNotifier {
       ready = await voiceReady?.call() ?? true;
     } catch (_) {}
     final done = ready ? await _withVoice(note) : note;
-    if (!store.notes.any((n) => n.id == note.id)) return;
-    store.saveNote(done.withStatus(null));
+    // 음성을 만드는 사이 바뀐 것(지운 말, 되돌린 기억)을 덮어쓰지 않게 지금 노트에 붙인다
+    final cur = store.notes.where((n) => n.id == note.id).firstOrNull;
+    if (cur == null || cur.body.isEmpty) return;
+    store.saveNote(cur.withVoice(audio: done.audio).withStatus(null));
   }
 
   String _chatPromptFor(String message, {String? excludeId}) {

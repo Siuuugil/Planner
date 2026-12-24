@@ -74,8 +74,6 @@ class _SignInFormState extends State<_SignInForm> {
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.all(20),
       children: [
-        const Text('🍁', textAlign: TextAlign.center, style: TextStyle(fontSize: 48)),
-        const SizedBox(height: 12),
         Text(
           '로그인하면 폰과 PC의 일정·숙제·목표가 자동으로 맞춰져요.\n'
           '로그인 전에 만든 데이터도 계정으로 올라가요.',

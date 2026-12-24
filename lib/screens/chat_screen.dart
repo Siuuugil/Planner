@@ -10,6 +10,7 @@ import '../data/sync_service.dart';
 import '../models/ai_note.dart';
 import '../ui/kit.dart';
 import 'ai_screen.dart' show plainText;
+import 'memory_sheet.dart';
 
 /// AI와 대화. 바꾸는 일은 제안 카드로 오고, '적용'을 눌러야 반영된다.
 class ChatScreen extends StatefulWidget {
@@ -28,7 +29,6 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   late final _input = TextEditingController(text: widget.initial);
   final _scroll = ScrollController();
-  String? _pending;
   String? _error;
 
   /// 이미 읽어줬거나 화면을 열 때 있던 답 (새로 온 답만 읽어준다)
@@ -96,10 +96,7 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
     if (ai.running != null) return;
-    setState(() {
-      _pending = text;
-      _error = null;
-    });
+    setState(() => _error = null);
     _toBottom();
     try {
       await ai.chat(text);
@@ -109,7 +106,6 @@ class _ChatScreenState extends State<ChatScreen> {
       // 예상 못 한 오류도 말풍선만 사라지지 않게 화면에 보여 준다
       if (mounted) setState(() => _error = '답을 처리하다 오류가 났어요: $e');
     } finally {
-      if (mounted) setState(() => _pending = null);
       _toBottom();
     }
   }
@@ -126,6 +122,20 @@ class _ChatScreenState extends State<ChatScreen> {
     final canTalk = canSend && VoiceService.sttSupported && voice != null;
     final chats = store.notes.where((n) => n.type == 'chat').toList()
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+    final asking = ai?.asking;
+    final memories = {for (final n in store.notes) if (n.type == 'memory') n.id: n};
+    // 기다리는 표시는 맨 아래 하나만. 15분이 지난 요청은 PC가 더는 받지 않으므로 기다리는 것으로 치지 않는다
+    final cutoff = DateTime.now().subtract(const Duration(minutes: 15));
+    bool expired(AiNote c) => c.waiting && c.createdAt.isBefore(cutoff);
+    final open = chats.where((c) => c.waiting && !expired(c));
+    final waiting = asking != null
+        ? '답하는 중… (보통 10~30초)'
+        : open.any((c) => c.status == 'working')
+            ? 'PC가 답하는 중… (보통 10~30초)'
+            : open.isNotEmpty
+                ? 'PC 앱이 받기를 기다리는 중…'
+                : null;
 
     final actions = <Widget>[
           if (voice != null)
@@ -159,7 +169,7 @@ class _ChatScreenState extends State<ChatScreen> {
               controller: _scroll,
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               children: [
-                if (chats.isEmpty && _pending == null)
+                if (chats.isEmpty && asking == null)
                   Padding(
                     padding: const EdgeInsets.only(top: 24),
                     child: Text(
@@ -167,7 +177,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           ? '폰·웹에서 대화하려면 로그인해 주세요. PC 앱이 같은 계정으로 켜져 있으면 PC의 Claude가 답해요.'
                           : '예: "오늘 뭐부터 하면 좋아?", "다음 주 화요일 2시 치과 넣어줘", '
                               '"보고서 끝냈어", "이번 주 보스 뭐 남았어?"'
-                              '${onPc ? '\n\n한국어 음성 입력: 입력칸을 누르고 Win + H' : '\n\n🎤 를 누르고 말하면 돼요. 답은 PC 앱(같은 계정으로 켜져 있어야 함)이 해요.'}',
+                              '${onPc ? '\n\n한국어 음성 입력: 입력칸을 누르고 Win + H' : '\n\n마이크를 누르고 말하면 돼요. 답은 PC 앱(같은 계정으로 켜져 있어야 함)이 해요.'}',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Ui.subtext, height: 1.6),
                     ),
@@ -175,8 +185,14 @@ class _ChatScreenState extends State<ChatScreen> {
                 for (final c in chats) ...[
                   if (c.title.isNotEmpty)
                     _Bubble(text: c.title, mine: true, onDelete: ai == null ? null : () => ai.deleteChatPart(c, question: true)),
-                  if (c.waiting)
-                    _Waiting(c.status == 'working' ? 'PC가 답하는 중…' : 'PC 앱이 받기를 기다리는 중…')
+                  if (expired(c))
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text('답을 받지 못했어요. PC 앱을 켜고 다시 물어봐 주세요.',
+                          style: TextStyle(color: Ui.subtext, fontSize: 13)),
+                    )
+                  else if (c.waiting)
+                    const SizedBox.shrink()
                   else if (c.status == 'error')
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -191,12 +207,14 @@ class _ChatScreenState extends State<ChatScreen> {
                       myVoice: c.audio != null,
                       onDelete: ai == null ? null : () => ai.deleteChatPart(c, question: false),
                     ),
+                  for (final id in c.remembered)
+                    if (memories[id] case final m?) _Remembered(m),
+                  for (final ch in c.memoryChanges)
+                    if (memories[ch['id']] case final m?) _MemoryChange(chat: c, change: ch, memory: m),
                   for (final a in c.actions) AiActionCard(note: c, action: a, enabled: canSend),
                 ],
-                if (_pending != null) ...[
-                  _Bubble(text: _pending!, mine: true),
-                  const _Waiting('생각하는 중…'),
-                ],
+                if (asking != null) _Bubble(text: asking, mine: true),
+                if (waiting != null) _Waiting(waiting),
                 if (_error != null) Text(_error!, style: TextStyle(color: Ui.red)),
               ],
             ),
@@ -262,6 +280,72 @@ class _Waiting extends StatelessWidget {
           Text(label, style: TextStyle(color: Ui.subtext)),
         ]),
       );
+}
+
+/// 답 아래 '기억했어요' 한 줄. 누르면 고치거나 지운다
+class _Remembered extends StatelessWidget {
+  const _Remembered(this.memory);
+
+  final AiNote memory;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.centerLeft,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => editMemoryDialog(context, memory),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Text.rich(
+              TextSpan(children: [
+                TextSpan(text: '기억했어요: ${memory.title}  '),
+                TextSpan(text: '고치기', style: TextStyle(color: Ui.accent, fontWeight: FontWeight.w600)),
+              ]),
+              style: TextStyle(fontSize: 13, color: Ui.subtext),
+            ),
+          ),
+        ),
+      );
+}
+
+/// 답 아래: 고쳐 쓴 기억과 되돌리기. 고정한 기억이면 바꾸기 전에 물어본다
+class _MemoryChange extends StatelessWidget {
+  const _MemoryChange({required this.chat, required this.change, required this.memory});
+
+  final AiNote chat;
+  final Map<String, dynamic> change;
+  final AiNote memory;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = change['state'];
+    final ask = state == 'ask';
+    // 그 뒤에 직접 고친 기억이면 옛 글로 덮지 않게 보여 주지 않는다
+    final expected = ask || state == 'undone' ? change['from'] : change['to'];
+    if (state == 'kept' || memory.title != '$expected') return const SizedBox.shrink();
+    void settle(String? s) => AiScope.of(context)?.settleMemoryChange(chat, change, s);
+    final label = switch (state) {
+      'ask' => '고정한 기억이에요. 바꿀까요?',
+      'undone' => '기억을 되돌렸어요:',
+      _ => '기억을 바꿨어요:',
+    };
+    final text = state == 'undone' ? '${change['from']}' : '${change['from']} → ${change['to']}';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 4,
+        children: [
+          Text('$label $text', style: TextStyle(fontSize: 13, color: Ui.subtext)),
+          if (ask) ...[
+            TextButton(onPressed: () => settle(null), child: const Text('바꾸기')),
+            TextButton(onPressed: () => settle('kept'), child: const Text('그대로 두기')),
+          ] else if (state == null)
+            TextButton(onPressed: () => settle('undone'), child: const Text('되돌리기')),
+        ],
+      ),
+    );
+  }
 }
 
 /// 듣는 중(알아들은 말) · 읽는 중 · 오류

@@ -239,8 +239,7 @@ class AppStore extends ChangeNotifier {
         final c = byId[m.choreId];
         if (m.gameId != g.id || m.income == null || c == null || !g.isEos(c.charName)) continue;
         if (m.income != (g.bossIncomeRaw(c) * oldDefault).round()) continue;
-        marks[e.key] = DoneMark(
-            id: m.id, gameId: m.gameId, choreId: m.choreId, at: m.at, week: m.week, income: g.bossIncome(c));
+        marks[e.key] = m.withIncome(g.bossIncome(c));
       }
       if (g.eosRate == defaultEosRate) g.setMesoPrices(defaultMainMesoPrice, defaultEosMesoPrice);
     }
@@ -248,6 +247,7 @@ class AppStore extends ChangeNotifier {
 
   /// 완료 기록 → 숙제 완료 상태·결정석 수익·결정석 목표 현재값
   void _hydrate() {
+    _sortCharacters();
     _fixOldEosIncome();
     final now = _clock();
     for (final g in games) {
@@ -282,6 +282,14 @@ class AppStore extends ChangeNotifier {
       }
       g.recomputeCrystals(now);
     }
+  }
+
+  /// 정해 둔 순서대로 (순서가 없는 새 캐릭터는 맨 뒤, 지금 자리 유지)
+  void _sortCharacters() {
+    if (characters.every((c) => c.order == null)) return;
+    final at = {for (final (i, c) in characters.indexed) c.id: i};
+    int key(MapleCharacter c) => c.order ?? 1 << 30;
+    characters.sort((a, b) => key(a) != key(b) ? key(a).compareTo(key(b)) : at[a.id]!.compareTo(at[b.id]!));
   }
 
   Map<String, (String, Map<String, dynamic>)> _snapshot() => {
@@ -813,6 +821,7 @@ class AppStore extends ChangeNotifier {
   /// 캐릭터를 추가/갱신하고, 연결된 목표의 현재값을 맞춘다.
   void upsertCharacter(MapleCharacter c) {
     final i = characters.indexWhere((e) => e.id == c.id);
+    if (i >= 0) _renameCharacter(characters[i].name, c.name, c.id);
     i < 0 ? characters.add(c) : characters[i] = c;
     for (final g in games) {
       for (final goal in g.goals) {
@@ -827,9 +836,40 @@ class AppStore extends ChangeNotifier {
     commit();
   }
 
+  /// 닉네임이 바뀌면 그 이름으로 묶인 숙제·보스도 따라간다 (같은 이름이 또 있으면 그대로)
+  void _renameCharacter(String from, String to, String id) {
+    if (from == to || to.isEmpty || characters.any((x) => x.id != id && x.name == from)) return;
+    for (final g in games) {
+      for (final c in g.chores) {
+        if (c.charName == from) c.charName = to;
+      }
+      final w = g.charWorlds.remove(from);
+      if (w != null) g.charWorlds[to] = w;
+    }
+  }
+
+  /// 캐릭터 순서 바꾸기: [from]번째를 [to]번째 자리로
+  void moveCharacter(int from, int to) {
+    if (from == to || from < 0 || from >= characters.length) return;
+    final c = characters.removeAt(from);
+    characters.insert(to.clamp(0, characters.length), c);
+    for (final (i, x) in characters.indexed) {
+      x.order = i;
+    }
+    commit();
+  }
+
+  /// 캐릭터를 지운다. 그 캐릭터의 숙제·보스·파티 일정도 같이 (같은 이름의 캐릭터가 남아 있으면 그대로 둔다)
   void deleteCharacter(MapleCharacter c) {
     characters.removeWhere((e) => e.id == c.id);
+    final shared = characters.any((e) => e.name == c.name);
     for (final g in games) {
+      final gone = {
+        for (final x in g.chores)
+          if (x.id == 'sym-${c.id}' || (!shared && x.charName == c.name)) x.id,
+      };
+      g.chores.removeWhere((x) => gone.contains(x.id));
+      schedules.removeWhere((s) => s.id.startsWith('party-') && gone.contains(s.id.substring(6)));
       for (final goal in g.goals) {
         if (goal.autoCharId == c.id) goal.autoCharId = null;
       }
@@ -858,18 +898,34 @@ class AppStore extends ChangeNotifier {
       final start = g.periodStartOf(c, now);
       marks.removeWhere((_, m) => m.choreId == c.id && !m.at.isBefore(start));
     } else {
-      final week = g.markKey(c, now);
-      final id = DoneMark.idFor(c, week);
-      marks[id] = DoneMark(
-        id: id,
-        gameId: g.id,
-        choreId: c.id,
-        at: now,
-        week: c.isBoss ? week : null,
-        income: c.isBoss ? g.bossIncome(c) : null,
-      );
+      _mark(g, c, now);
     }
     commit();
+  }
+
+  void _mark(Game g, Chore c, DateTime now) {
+    final week = g.markKey(c, now);
+    final id = DoneMark.idFor(c, week);
+    marks[id] = DoneMark(
+      id: id,
+      gameId: g.id,
+      choreId: c.id,
+      at: now,
+      week: c.isBoss ? week : null,
+      income: c.isBoss ? g.bossIncome(c) : null,
+      who: c.isBoss ? c.charName : null,
+    );
+  }
+
+  /// 아직 안 끝낸 숙제만 끝냄으로 (게임 스케줄러 자동 체크). 체크한 개수
+  int markDone(Game g, Iterable<Chore> list) {
+    final now = _clock();
+    final open = list.where((c) => !g.isChoreDone(c, now)).toList();
+    for (final c in open) {
+      _mark(g, c, now);
+    }
+    if (open.isNotEmpty) commit();
+    return open.length;
   }
 
   /// 에오스 환산 비율이 [from] → [to]로 바뀌면, 에오스 캐릭터 보스의 완료 기록 수익을 새 비율로 다시 환산 (지난 주 포함).
@@ -881,8 +937,7 @@ class AppStore extends ChangeNotifier {
       final m = e.value;
       final c = byId[m.choreId];
       if (m.gameId != g.id || m.income == null || c == null || !g.isEos(c.charName)) continue;
-      marks[e.key] = DoneMark(
-          id: m.id, gameId: m.gameId, choreId: m.choreId, at: m.at, week: m.week, income: (m.income! * to / from).round());
+      marks[e.key] = m.withIncome((m.income! * to / from).round());
     }
   }
 

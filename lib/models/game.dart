@@ -65,6 +65,7 @@ class DoneMark {
     required this.at,
     this.week,
     this.income,
+    this.who,
   });
 
   final String id;
@@ -78,6 +79,13 @@ class DoneMark {
   /// 보스: 체크할 때의 1인당 수익
   final int? income;
 
+  /// 보스: 잡은 캐릭터 이름 (보스 목록에서 빼도 통계에 누가 벌었는지 남게)
+  final String? who;
+
+  /// 수익만 바꾼 사본
+  DoneMark withIncome(int v) =>
+      DoneMark(id: id, gameId: gameId, choreId: choreId, at: at, week: week, income: v, who: who);
+
   static String idFor(Chore c, String weekKey) => c.isBoss ? 'done:${c.id}:$weekKey' : 'done:${c.id}';
 
   Map<String, dynamic> toJson() => {
@@ -87,6 +95,7 @@ class DoneMark {
         'at': at.toIso8601String(),
         if (week != null) 'week': week,
         if (income != null) 'income': income,
+        'who': ?who,
       };
 
   factory DoneMark.fromJson(Map<String, dynamic> j) => DoneMark(
@@ -96,6 +105,7 @@ class DoneMark {
         at: DateTime.parse(j['at'] as String),
         week: j['week'] as String?,
         income: (j['income'] as num?)?.toInt(),
+        who: j['who'] as String?,
       );
 }
 
@@ -627,6 +637,15 @@ class Game {
     for (final (b, d) in keep) {
       setBoss(charName, b, d, bossPlanOf(charName)[b]?.$2 ?? 1, newId);
     }
+  }
+
+  /// 공통 숙제를 캐릭터마다 따로 체크하게 나눈다. 첫 캐릭터가 원래 숙제(와 오늘 체크)를 이어받는다
+  void splitChore(Chore c, List<String> names, String Function() newId) {
+    if (names.isEmpty) return;
+    c.charName = names.first;
+    chores.insertAll(chores.indexOf(c) + 1, [
+      for (final n in names.skip(1)) Chore(id: newId(), title: c.title, period: c.period, charName: n),
+    ]);
   }
 
   /// 캐릭터의 보스 전부 해제

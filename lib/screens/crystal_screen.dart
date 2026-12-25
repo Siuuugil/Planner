@@ -1,16 +1,17 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../data/app_store.dart';
+import '../data/maple_stats.dart';
 import '../data/store_scope.dart';
 import '../models/game.dart';
 import '../ui/kit.dart';
+import '../widgets/crystal_trend.dart';
 import '../widgets/game_widgets.dart';
 import '../widgets/maple_widgets.dart';
 import 'boss_picker_screen.dart';
+import 'maple_stats_screen.dart';
 import '../widgets/undo.dart';
 
 class CrystalScreen extends StatelessWidget {
@@ -38,20 +39,26 @@ class CrystalScreen extends StatelessWidget {
 /// 결정석 화면 공통 색
 const _weekColor = Color(0xFFE8833A);
 const _monthColor = Color(0xFF7C3AED);
-const _historyColor = Color(0xFF4F8EDC);
 
-/// 결정석 카드 (A안 퀘스트 판): 이번 주 결정석(캐릭터 전체) 큰 금액 / 예상, 금색 게이지,
-/// 작은 칸 3개(남은 보스 · 판매 한도 N/12 · 1순위 목표까지 남은 주), 오른쪽 위 초기화 시각. 월간 보스는 한 줄 따로
+/// 결정석 카드 (A안 퀘스트 판): 이번 주 결정석 큰 금액 / 예상, 금색 게이지,
+/// 작은 칸 3개(남은 보스 · 판매 한도 N/12 · 1순위 목표까지 남은 주, [charName]이 있으면 그 캐릭터만 + 세 번째 칸은 캐릭터 전체 합계), 오른쪽 위 초기화 시각. 월간 보스는 한 줄 따로
 class CrystalHeroCard extends StatelessWidget {
-  const CrystalHeroCard(this.g, {super.key});
+  const CrystalHeroCard(this.g, {super.key, this.charName, this.onTap});
 
   final Game g;
+
+  /// null이면 캐릭터 전체
+  final String? charName;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    final boss = g.chores.where((c) => c.isBoss && !g.isMonthly(c)).toList();
-    final monthly = g.chores.where(g.isMonthly).toList();
+    bool mine(Chore c) => charName == null || c.charName == charName;
+    final all = g.chores.where((c) => c.isBoss && !g.isMonthly(c)).toList();
+    final boss = all.where(mine).toList();
+    final monthly = g.chores.where((c) => g.isMonthly(c) && mine(c)).toList();
+    final allEarned = all.where((c) => g.isChoreDone(c, now)).fold<int>(0, (a, c) => a + g.bossIncome(c));
     final expected = boss.fold<int>(0, (a, c) => a + g.bossIncome(c));
     final earned = boss.where((c) => g.isChoreDone(c, now)).fold<int>(0, (a, c) => a + g.bossIncome(c));
     final mExpected = monthly.fold<int>(0, (a, c) => a + g.bossIncome(c));
@@ -72,13 +79,16 @@ class CrystalHeroCard extends StatelessWidget {
     final rate = expected == 0 ? 0.0 : earned / expected;
     final miniBg = Ui.questLine.withValues(alpha: 0.6);
     return QuestCard(
+      onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(children: [
-            const Expanded(
-              child: Text('이번 주 결정석 · 캐릭터 전체',
-                  style: TextStyle(fontSize: 13, color: Ui.questSub, fontWeight: FontWeight.w600)),
+            Expanded(
+              child: Text('이번 주 결정석 · ${charName ?? '캐릭터 전체'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13, color: Ui.questSub, fontWeight: FontWeight.w600)),
             ),
             Text('${weekdayNames[g.weeklyResetWeekday - 1]} ${g.resetHour}시 초기화',
                 style: const TextStyle(fontSize: 12, color: Ui.questSub)),
@@ -108,7 +118,10 @@ class CrystalHeroCard extends StatelessWidget {
                 fg: most > weeklyCrystalLimit ? const Color(0xFFFF7B72) : Ui.questText,
                 sub: Ui.questSub),
             const SizedBox(width: 8),
-            MiniStat(
+            if (charName != null)
+              MiniStat(value: shortMeso(allEarned), label: '캐릭터 전체', bg: miniBg, fg: Ui.questGold, sub: Ui.questSub)
+            else
+              MiniStat(
                 value: weeks == null ? '—' : '$weeks주',
                 label: goal == null ? '1순위 목표 없음' : '1순위 ${goal.title}',
                 bg: miniBg,
@@ -155,9 +168,10 @@ String monthStartLabel(Game g, DateTime now) => '${g.monthStart(now).month}월';
 
 /// 큰 버튼 두 개: 보스 고르기 · 가격표
 class _ActionRow extends StatelessWidget {
-  const _ActionRow(this.g);
+  const _ActionRow(this.g, {this.charName});
 
   final Game g;
+  final String? charName;
 
   @override
   Widget build(BuildContext context) {
@@ -198,11 +212,11 @@ class _ActionRow extends StatelessWidget {
           ),
         );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       child: Row(
         children: [
-          tile(Icons.sports_martial_arts, _weekColor, '보스 고르기', '캐릭터별 보스 설정',
-              () => showBossChoreEditor(context, g)),
+          tile(Icons.sports_martial_arts, _weekColor, '보스 고르기', charName ?? '캐릭터별 보스 설정',
+              () => showBossChoreEditor(context, g, charName: charName)),
           const SizedBox(width: 10),
           tile(Icons.sell_outlined, const Color(0xFF6D4C41), '가격표', '결정석 가격 수정',
               () => Navigator.push(context, MaterialPageRoute(builder: (_) => _PriceScreen(gameId: g.id)))),
@@ -213,16 +227,16 @@ class _ActionRow extends StatelessWidget {
 }
 
 /// 캐릭터별 이번 주 보스 체크 (주간 보스만)
-List<Widget> _weeklyPanels(BuildContext context, Game g) {
-  final boss = g.chores.where((c) => c.isBoss && !g.isMonthly(c)).toList();
+List<Widget> _weeklyPanels(BuildContext context, Game g, String? charName) {
+  final boss =
+      g.chores.where((c) => c.isBoss && !g.isMonthly(c) && (charName == null || c.charName == charName)).toList();
   if (boss.isEmpty) {
     return [
       AppSection(
         title: '이번 주 보스 체크',
         icon: Icons.task_alt,
         accent: _weekColor,
-        subtitle: '아직 고른 보스가 없어요. 위의 "보스 고르기"에서 캐릭터별로 고르세요.',
-        child: const SizedBox(height: 6),
+        child: EmptyHint('${charName == null ? '' : '$charName의 '}보스를 아직 안 골랐어요. 위의 "보스 고르기"에서 고르세요.'),
       ),
     ];
   }
@@ -268,17 +282,22 @@ List<Widget> _weeklyPanels(BuildContext context, Game g) {
 
 /// 월간 보스 (검은 마법사 등): 주간 수익·판매 한도와 따로
 class _MonthlyPanel extends StatelessWidget {
-  const _MonthlyPanel(this.g, this.now);
+  const _MonthlyPanel(this.g, this.now, {this.charName});
 
   final Game g;
+  final String? charName;
   final DateTime now;
 
   @override
   Widget build(BuildContext context) {
-    final monthly = g.chores.where(g.isMonthly).toList();
+    final monthly = g.chores.where((c) => g.isMonthly(c) && (charName == null || c.charName == charName)).toList();
     if (monthly.isEmpty) return const SizedBox.shrink();
-    final earned = g.crystalMonthly[g.monthKey(now)] ?? 0;
-    final past = g.crystalMonthly.entries.where((e) => e.key != g.monthKey(now) && e.value > 0).toList()
+    final months = {
+      for (final e in incomeByChar(StoreScope.of(context), g, now, monthly: true).entries)
+        e.key: charName == null ? e.value.values.fold<int>(0, (a, b) => a + b) : e.value[charName] ?? 0,
+    };
+    final earned = months[g.monthKey(now)] ?? 0;
+    final past = months.entries.where((e) => e.key != g.monthKey(now) && e.value > 0).toList()
       ..sort((a, b) => b.key.compareTo(a.key));
     return AppSection(
       title: '월간 보스 · ${monthStartLabel(g, now)}',
@@ -306,107 +325,6 @@ class _MonthlyPanel extends StatelessWidget {
       ),
     );
   }
-}
-
-class _HistoryPanel extends StatelessWidget {
-  const _HistoryPanel(this.g, this.now);
-
-  final Game g;
-  final DateTime now;
-
-  @override
-  Widget build(BuildContext context) {
-    // 최근 12주 (빈 주는 0)
-    final start = g.periodStart(ChorePeriod.weekly, now);
-    final weeks = [
-      for (var k = 11; k >= 0; k--) DateTime(start.year, start.month, start.day - 7 * k),
-    ];
-    String key(DateTime d) => DateFormat('yyyy-MM-dd').format(d);
-    final values = [for (final w in weeks) g.weekIncome[key(w)] ?? 0];
-    final recorded = g.weekIncome.values.where((v) => v > 0).toList();
-    final avg = recorded.isEmpty ? 0 : recorded.reduce((a, b) => a + b) ~/ recorded.length;
-    final total = g.weekIncome.values.fold<int>(0, (a, b) => a + b);
-    final month = g.weekIncome.entries
-        .where((e) => e.key.startsWith(DateFormat('yyyy-MM').format(now)))
-        .fold<int>(0, (a, e) => a + e.value);
-    final maxV = values.fold<int>(1, math.max);
-
-    final monthlyTotal = g.crystalMonthly.values.fold<int>(0, (a, b) => a + b);
-    return AppSection(
-      title: '주간 수익 기록',
-      icon: Icons.bar_chart_rounded,
-      accent: _historyColor,
-      subtitle: '최근 12주 · 주간 보스만 (월간 보스는 따로)',
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: 130,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (var i = 0; i < weeks.length; i++)
-                  Expanded(
-                    child: Tooltip(
-                      message: '${DateFormat('M/d').format(weeks[i])} 주 · ${koreanNumber(values[i])}',
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Container(
-                            height: 4 + 100 * values[i] / maxV,
-                            margin: const EdgeInsets.symmetric(horizontal: 2),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: i == weeks.length - 1
-                                    ? const [Color(0xFFF0C987), Color(0xFFE0A84E)]
-                                    : const [Color(0xFF4B5060), Color(0xFF2A2D36)],
-                              ),
-                              borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            i % 3 == 2 || i == weeks.length - 1 ? DateFormat('M/d').format(weeks[i]) : '',
-                            style: TextStyle(fontSize: 10, color: Ui.subtext),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              _chip('주 평균', koreanNumber(avg)),
-              _chip('이번 달 주간', koreanNumber(month)),
-              _chip('누적', koreanNumber(total)),
-              if (monthlyTotal > 0) _chip('월간 보스 누적', koreanNumber(monthlyTotal)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  static Widget _chip(String k, String v) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(
-          color: Ui.field,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Ui.line, width: 1.5),
-        ),
-        child: Text.rich(TextSpan(children: [
-          TextSpan(text: '$k ', style: TextStyle(color: Ui.subtext, fontSize: 13)),
-          TextSpan(text: v, style: const TextStyle(fontSize: 15)),
-        ])),
-      );
 }
 
 /// 메소 목표: 결정석 누적 수익으로 자동 진행, 현재 속도로 몇 주 남았는지.
@@ -749,14 +667,14 @@ class _PricePanelState extends State<_PricePanel> {
 }
 
 /// 보스 수확 추가/수정 → 보스 선택 화면 (해당 캐릭터)
-Future<void> showBossChoreEditor(BuildContext context, Game g, {Chore? existing}) {
+Future<void> showBossChoreEditor(BuildContext context, Game g, {Chore? existing, String? charName}) {
   final store = StoreScope.read(context);
   if (!store.games.contains(g)) store.games.add(g);
   if (g.bosses.isEmpty) g.applyDefaultBossPrices(newId);
   store.commit();
   return Navigator.push(
     context,
-    MaterialPageRoute(builder: (_) => BossPickerScreen(gameId: g.id, charName: existing?.charName)),
+    MaterialPageRoute(builder: (_) => BossPickerScreen(gameId: g.id, charName: existing?.charName ?? charName)),
   );
 }
 
@@ -778,9 +696,12 @@ class _PriceScreen extends StatelessWidget {
 
 /// 메이플 탭의 결정석 내용: 요약 → 버튼(보스 고르기·가격표) → 이번 주 보스 → 월간 보스 → 기록
 class CrystalBody extends StatelessWidget {
-  const CrystalBody(this.g, {super.key, this.summary = true});
+  const CrystalBody(this.g, {super.key, this.summary = true, this.charName});
 
   final Game g;
+
+  /// 이 캐릭터의 보스만 (null이면 전부)
+  final String? charName;
 
   /// 맨 위 결정석 카드까지 보여 줄지 (메이플 탭은 위에 따로 있어서 false)
   final bool summary;
@@ -788,14 +709,32 @@ class CrystalBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
+    // 캐릭터 목록에 없는 이름으로 남아 있는 보스 (전체 합계에는 들어가니 어디 있는지 알려 준다)
+    final names = {for (final c in StoreScope.of(context).characters) c.name};
+    final lost = charName == null ? 0 : g.chores.where((c) => c.isBoss && !names.contains(c.charName)).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (summary) CrystalHeroCard(g),
-        _ActionRow(g),
-        ..._weeklyPanels(context, g),
-        _MonthlyPanel(g, now),
-        _HistoryPanel(g, now),
+        _ActionRow(g, charName: charName),
+        ..._weeklyPanels(context, g, charName),
+        _MonthlyPanel(g, now, charName: charName),
+        CrystalTrendCard(
+          g,
+          key: ValueKey(charName),
+          who: charName,
+          trailing: SectionLink('통계 자세히',
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MapleStatsScreen(who: charName)))),
+        ),
+        if (lost > 0)
+          AppSection(
+            child: ListTile(
+              title: Text('캐릭터 목록에 없는 보스 $lost개'),
+              subtitle: const Text('전체 보기에서 확인하고 바꿀 수 있어요'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CrystalScreen())),
+            ),
+          ),
       ],
     );
   }

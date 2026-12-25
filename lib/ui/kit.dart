@@ -737,10 +737,17 @@ class MiniStat extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: fg, fontFeatures: Ui.tabular)),
+                  // 좁으면 숫자가 잘리지 않게 줄인다
+                  SizedBox(
+                    height: MediaQuery.textScalerOf(context).scale(24),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(value,
+                          maxLines: 1,
+                          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: fg, fontFeatures: Ui.tabular)),
+                    ),
+                  ),
                   Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: sub)),
                 ],
               ),

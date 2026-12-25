@@ -38,6 +38,7 @@ String plannerContext(AppStore store, DateTime now) {
   }
 
   if (!hide) {
+    String named(Chore c) => c.charName == null || c.title.contains(c.charName!) ? c.title : '${c.title}(${c.charName})';
     for (final g in store.games) {
       final daily = g.chores.where((c) => c.period == ChorePeriod.daily && !c.isBoss && !g.isChoreDone(c, now));
       final weekly = g.chores.where((c) => c.period == ChorePeriod.weekly && !c.isBoss && !g.isChoreDone(c, now));
@@ -47,8 +48,8 @@ String plannerContext(AppStore store, DateTime now) {
       final start = g.periodStart(ChorePeriod.weekly, now);
       final reset = DateTime(start.year, start.month, start.day + 7, g.resetHour);
       b.writeln('\n[게임: ${g.name}] 매일 ${g.resetHour}시 초기화, 주간 초기화까지 ${reset.difference(now).inHours}시간');
-      if (daily.isNotEmpty) b.writeln('- 남은 일일 숙제: ${daily.map((c) => c.title).join(', ')}');
-      if (weekly.isNotEmpty) b.writeln('- 남은 주간 숙제: ${weekly.map((c) => c.title).join(', ')}');
+      if (daily.isNotEmpty) b.writeln('- 남은 일일 숙제: ${daily.map(named).join(', ')}');
+      if (weekly.isNotEmpty) b.writeln('- 남은 주간 숙제: ${weekly.map(named).join(', ')}');
       if (boss.isNotEmpty) {
         b.writeln('- 이번 주 남은 보스 ${boss.length}개 (${koreanNumber(boss.fold<int>(0, (a, c) => a + g.bossIncome(c)))} 메소): '
             '${boss.map((c) => '${c.title}${c.charName != null ? '(${c.charName})' : ''}').join(', ')}');

@@ -109,6 +109,7 @@ class MapleCharacter {
     this.image = '',
     this.guild,
     this.updatedAt,
+    this.order,
     List<MapleSnapshot>? history,
     List<MapleSymbol>? symbols,
     List<GearItem>? gear,
@@ -127,6 +128,9 @@ class MapleCharacter {
   String image;
   String? guild;
   DateTime? updatedAt;
+
+  /// 메이플 탭 칩 순서 (0부터). 한 번도 안 옮겼으면 null → 맨 뒤, 추가한 순서
+  int? order;
 
   /// 날짜순 성장 기록 (하루 1개)
   final List<MapleSnapshot> history;
@@ -158,6 +162,7 @@ class MapleCharacter {
         'image': image,
         'guild': guild,
         'updatedAt': updatedAt?.toIso8601String(),
+        'order': ?order,
         'history': history.map((h) => h.toJson()).toList(),
         if (symbols.isNotEmpty) 'symbols': symbols.map((s) => s.toJson()).toList(),
         if (gear.isNotEmpty) 'gear': gear.map((g) => g.toJson()).toList(),
@@ -175,6 +180,7 @@ class MapleCharacter {
         image: j['image'] as String? ?? '',
         guild: j['guild'] as String?,
         updatedAt: j['updatedAt'] == null ? null : DateTime.parse(j['updatedAt'] as String),
+        order: (j['order'] as num?)?.toInt(),
         history: (j['history'] as List? ?? [])
             .map((e) => MapleSnapshot.fromJson(e as Map<String, dynamic>))
             .toList(),

@@ -79,13 +79,7 @@ class _InfoPanel extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       child: Row(
         children: [
-          Container(
-            width: 104,
-            height: 104,
-            decoration: BoxDecoration(color: Ui.questLine, borderRadius: BorderRadius.circular(18)),
-            clipBehavior: Clip.antiAlias,
-            child: NexonImage(c.image, size: 104),
-          ),
+          CharacterAvatar(c.image, size: 104, color: Ui.questLine),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
@@ -158,20 +152,15 @@ class _GrowthPanelState extends State<_GrowthPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: false, label: Text('레벨')),
-              ButtonSegment(value: true, label: Text('전투력')),
-            ],
-            selected: {_combat},
-            onSelectionChanged: (s) => setState(() => _combat = s.first),
-          ),
-          const SizedBox(height: 10),
+          SegTabs<bool>(
+              items: const [(false, '레벨'), (true, '전투력')], value: _combat, onChanged: (v) => setState(() => _combat = v)),
+          const SizedBox(height: 12),
           GrowthChart(
+            key: ValueKey(_combat),
             dates: [for (final p in pts) p.date],
             values: [for (final p in pts) _combat ? p.combatPower!.toDouble() : p.levelProgress],
             format: _combat ? koreanNumber : (v) => 'Lv.${v.toStringAsFixed(2)}',
-            color: _combat ? const Color(0xFFE53935) : Ui.accent,
+            color: _combat ? Ui.purple : Ui.accent,
           ),
           if (pts.length >= 2) _summary(pts),
           const SizedBox(height: 8),
@@ -226,13 +215,13 @@ class _GoalsPanel extends StatelessWidget {
           if (goal.autoCharId == c.id) (g, goal),
     ];
     return AppSection(
-      title: '스펙업 목표',
+      title: '${c.name} 목표',
       accent: const Color(0xFF9C6ADE),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (linked.isEmpty)
-            const EmptyHint('목표를 만들면 현재값이 캐릭터 정보로 자동 갱신돼요')
+            const EmptyHint('레벨·전투력은 갱신할 때 저절로 채워지고, 스타포스 22성 같은 건 직접 적어요')
           else
             ...withDividers(linked.map((e) => GoalTile(game: e.$1, goal: e.$2))),
           Padding(
@@ -250,6 +239,11 @@ class _GoalsPanel extends StatelessWidget {
                   icon: const Icon(Icons.trending_up, size: 18),
                   label: const Text('전투력 목표'),
                   onPressed: c.combatPower == null ? null : () => _addGoal(context, store, 'combat'),
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('직접 적는 목표'),
+                  onPressed: () => showGoalEditor(context, store.mapleGame(), charId: c.id),
                 ),
               ],
             ),
@@ -506,7 +500,7 @@ class EquipGrid extends StatelessWidget {
                 child: Container(
                   decoration: BoxDecoration(color: Ui.quest, borderRadius: BorderRadius.circular(14)),
                   clipBehavior: Clip.antiAlias,
-                  child: Center(child: NexonImage(characterImage, size: cell * 3)),
+                  child: Center(child: CharacterAvatar(characterImage, size: cell * 3)),
                 ),
               ),
               for (final (r, row) in rows.indexed)
@@ -660,7 +654,7 @@ Future<bool> confirmDeleteCharacter(BuildContext context, MapleCharacter c) asyn
     context: context,
     builder: (d) => AlertDialog(
       title: Text('${c.name} 삭제'),
-      content: const Text('성장 기록도 함께 삭제돼요. 연결된 목표는 남지만 자동 갱신이 멈춰요.'),
+      content: const Text('성장 기록과 이 캐릭터의 숙제·보스도 함께 지워요.\n지난 주까지 번 결정석 기록과 목표는 남아요.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('취소')),
         FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('삭제')),

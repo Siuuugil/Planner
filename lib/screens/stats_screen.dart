@@ -5,9 +5,10 @@ import '../data/app_store.dart';
 import '../data/focus.dart';
 import '../data/store_scope.dart';
 import '../models/repeat.dart';
-import '../ui/growth_chart.dart';
 import '../ui/kit.dart';
+import '../widgets/crystal_trend.dart';
 import '../widgets/maple_widgets.dart' show koreanNumber;
+import 'maple_stats_screen.dart';
 
 /// 📊 통계: 할 일 완료, 일정 수, 결정석 수익, 레벨 성장을 한눈에.
 class StatsScreen extends StatelessWidget {
@@ -21,8 +22,9 @@ class StatsScreen extends StatelessWidget {
     final focus = focusByDay(store.tasks);
     final focusMonth = focus.entries.where((e) => e.key.startsWith(DateFormat('yyyy-MM').format(now))).fold(0, (a, e) => a + e.value);
     final hide = store.hideGames;
-    return Scaffold(
-      appBar: AppBar(title: const Text('통계')),
+    final maple = store.crystalGame() ?? store.findMapleGame();
+    return AppScaffold(
+      title: '통계',
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
@@ -55,35 +57,12 @@ class StatsScreen extends StatelessWidget {
                   : _Bars(values: s.doneByDay, labels: s.dayLabels, color: Ui.accent, format: (v) => '${v.toInt()}'),
             ),
           ),
-          if (!hide && s.crystalByWeek.any((v) => v > 0))
-            AppSection(
-              title: '주간 결정석 수익',
-              icon: Icons.diamond_outlined,
-              subtitle: '최근 12주 (주간 보스)',
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                child: _Bars(values: s.crystalByWeek, labels: s.weekLabels, color: Ui.purple, format: koreanNumber),
-              ),
+          if (!hide && maple != null)
+            CrystalTrendCard(
+              maple,
+              trailing: SectionLink('메이플 통계',
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MapleStatsScreen()))),
             ),
-          if (!hide)
-            for (final c in store.characters)
-              if (c.history.length >= 2)
-                AppSection(
-                  title: '${c.name} 레벨',
-                  icon: Icons.trending_up,
-                  subtitle: '최근 60일',
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                    child: Builder(builder: (_) {
-                      final h = c.history.where((x) => DateTime.parse(x.date).isAfter(now.subtract(const Duration(days: 60)))).toList();
-                      return GrowthChart(
-                        dates: [for (final x in h) x.date],
-                        values: [for (final x in h) x.levelProgress],
-                        format: (v) => v.toStringAsFixed(2),
-                      );
-                    }),
-                  ),
-                ),
         ],
       ),
     );

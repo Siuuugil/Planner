@@ -89,6 +89,18 @@ class NexonApi {
   Future<Map<String, dynamic>> symbolEquipment(String ocid) =>
       _get('/character/symbol-equipment', {'ocid': ocid});
 
+  Future<Map<String, dynamic>> union(String ocid) => _get('/user/union', {'ocid': ocid});
+
+  Future<Map<String, dynamic>> hexaMatrix(String ocid) => _get('/character/hexamatrix', {'ocid': ocid});
+
+  Future<Map<String, dynamic>> dojang(String ocid) => _get('/character/dojang', {'ocid': ocid});
+
+  /// 이 API 키를 만든 넥슨 계정의 캐릭터 목록 {account_list: [{character_list: [{ocid, character_name, ...}]}]}
+  Future<Map<String, dynamic>> characterList() => _get('/character/list', {});
+
+  /// 게임 속 메이플 스케줄러 (내 계정 캐릭터만). 오늘은 date 를 빼야 받는다 (오늘 날짜를 넣으면 400)
+  Future<Map<String, dynamic>> scheduler(String ocid) => _get('/scheduler/character-state', {'ocid': ocid});
+
   /// 진행 중인 이벤트 공지 {event_notice: [{title, url, notice_id, date_event_start, date_event_end}]}
   Future<Map<String, dynamic>> noticeEvents() => _get('/notice-event', {});
 

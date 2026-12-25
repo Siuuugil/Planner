@@ -147,7 +147,7 @@ class GoalTile extends StatelessWidget {
             Text(
               [
                 '${fmt(goal.start)} → ${fmt(goal.current)} / ${fmt(goal.target)}${goal.unit}',
-                if (goal.autoCharId != null) '캐릭터 자동 갱신',
+                if (goal.autoCharId != null && goal.autoMetric != null) '캐릭터 자동 갱신',
                 if (goal.autoMetric == 'crystal') '결정석 자동 누적',
               ].join('  ·  '),
               style: TextStyle(color: Ui.subtext, fontSize: 13),
@@ -296,14 +296,18 @@ Future<void> showChoreEditor(
   Game game, {
   Chore? existing,
   ChorePeriod period = ChorePeriod.daily,
+  String? charName,
 }) =>
     showDialog(
       context: context,
-      builder: (_) => _ChoreEditor(game: game, existing: existing, period: period),
+      builder: (_) => _ChoreEditor(game: game, existing: existing, period: period, charName: charName),
     );
 
 class _ChoreEditor extends StatefulWidget {
-  const _ChoreEditor({required this.game, this.existing, required this.period});
+  const _ChoreEditor({required this.game, this.existing, required this.period, this.charName});
+
+  /// 새 숙제의 캐릭터 (null = 공통)
+  final String? charName;
 
   final Game game;
   final Chore? existing;
@@ -316,6 +320,7 @@ class _ChoreEditor extends StatefulWidget {
 class _ChoreEditorState extends State<_ChoreEditor> {
   late final _title = TextEditingController(text: widget.existing?.title);
   late ChorePeriod _period = widget.existing?.period ?? widget.period;
+  late String? _char = widget.existing == null ? widget.charName : widget.existing!.charName;
 
   @override
   void dispose() {
@@ -330,9 +335,10 @@ class _ChoreEditorState extends State<_ChoreEditor> {
     if (e != null) {
       e
         ..title = title
-        ..period = _period;
+        ..period = _period
+        ..charName = _char;
     } else {
-      widget.game.chores.add(Chore(id: newId(), title: title, period: _period));
+      widget.game.chores.add(Chore(id: newId(), title: title, period: _period, charName: _char));
     }
     StoreScope.read(context).commit();
     Navigator.pop(context);
@@ -362,6 +368,20 @@ class _ChoreEditorState extends State<_ChoreEditor> {
               selected: {_period},
               onSelectionChanged: (s) => setState(() => _period = s.first),
             ),
+            if (StoreScope.read(context).findMapleGame() == widget.game && StoreScope.read(context).characters.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String?>(
+                initialValue: _char,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: '캐릭터'),
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('모든 캐릭터 공통')),
+                  for (final n in {for (final c in StoreScope.read(context).characters) c.name, ?_char})
+                    DropdownMenuItem(value: n, child: Text(n)),
+                ],
+                onChanged: (v) => setState(() => _char = v),
+              ),
+            ],
           ],
         ),
       ),
@@ -369,8 +389,11 @@ class _ChoreEditorState extends State<_ChoreEditor> {
         if (widget.existing != null)
           TextButton(
             onPressed: () {
-              widget.game.chores.remove(widget.existing);
-              StoreScope.read(context).commit();
+              final store = StoreScope.read(context);
+              runWithUndo(store, '숙제 ‘${widget.existing!.title}’ 삭제', () {
+                widget.game.chores.remove(widget.existing);
+                store.commit();
+              });
               Navigator.pop(context);
             },
             child: const Text('삭제'),
@@ -384,14 +407,17 @@ class _ChoreEditorState extends State<_ChoreEditor> {
 
 // ---------------------------------------------------------------- 목표 편집
 
-Future<void> showGoalEditor(BuildContext context, Game game, {Goal? existing}) =>
+/// [charId]: 새 목표를 이 캐릭터 것으로 (현재값은 직접 기록)
+Future<void> showGoalEditor(BuildContext context, Game game, {Goal? existing, String? charId}) =>
     showDialog(
       context: context,
-      builder: (_) => _GoalEditor(game: game, existing: existing),
+      builder: (_) => _GoalEditor(game: game, existing: existing, charId: charId),
     );
 
 class _GoalEditor extends StatefulWidget {
-  const _GoalEditor({required this.game, this.existing});
+  const _GoalEditor({required this.game, this.existing, this.charId});
+
+  final String? charId;
 
   final Game game;
   final Goal? existing;
@@ -461,6 +487,7 @@ class _GoalEditorState extends State<_GoalEditor> {
         target: target,
         unit: _unit.text.trim(),
         deadline: _deadline,
+        autoCharId: widget.charId,
       ));
     }
     StoreScope.read(context).commit();

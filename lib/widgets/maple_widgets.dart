@@ -18,10 +18,13 @@ String koreanNumber(num v) {
 
 /// 넥슨 서버의 캐릭터·아이템 이미지 (도트 느낌 그대로 확대)
 class NexonImage extends StatelessWidget {
-  const NexonImage(this.url, {super.key, this.size = 64});
+  const NexonImage(this.url, {super.key, this.size = 64, this.zoom = 1});
 
   final String url;
   final double size;
+
+  /// 캐릭터 그림(300×300)은 캐릭터가 작게 서 있어서 그 자리를 키워 보여 줄 때
+  final double zoom;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -33,10 +36,37 @@ class NexonImage extends StatelessWidget {
                 url,
                 fit: BoxFit.contain,
                 filterQuality: FilterQuality.none,
+                frameBuilder: (_, child, _, _) => zoom == 1
+                    ? child
+                    : Transform.scale(scale: zoom, alignment: const Alignment(0, 0.15), child: child),
                 webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
                 errorBuilder: (_, _, _) =>
                     Center(child: Icon(Icons.person_outline, size: 28, color: Ui.subtext)),
               ),
+      );
+}
+
+/// 좁은 칸용: 억이 넘으면 소수 한 자리 억 ('12.3억')
+String shortMeso(int v) =>
+    v < 100000000 ? koreanNumber(v) : '${(v / 100000000).toStringAsFixed(v < 100000000000 ? 1 : 0)}억';
+
+/// 캐릭터 얼굴 칸 (quest 바탕)
+class CharacterAvatar extends StatelessWidget {
+  const CharacterAvatar(this.url, {super.key, this.size = 40, this.color});
+
+  final String url;
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: color ?? Ui.quest, borderRadius: BorderRadius.circular(size * 0.28)),
+        clipBehavior: Clip.antiAlias,
+        child: url.isEmpty
+            ? Icon(Icons.person_outline, size: size * 0.55, color: Ui.questSub)
+            : NexonImage(url, size: size, zoom: 3),
       );
 }
 
@@ -57,14 +87,7 @@ class CharacterRow extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
         child: Row(
           children: [
-            Container(
-              decoration: BoxDecoration(
-                color: Ui.field,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Ui.subtext, width: 1.5),
-              ),
-              child: NexonImage(c.image, size: 64),
-            ),
+            CharacterAvatar(c.image, size: 64),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -122,6 +145,7 @@ class _SearchDialogState extends State<_SearchDialog> {
   bool _busy = false;
   String? _error;
   MapleLookup? _found;
+  List<AccountCharacter>? _mine;
 
   @override
   void dispose() {
@@ -132,13 +156,35 @@ class _SearchDialogState extends State<_SearchDialog> {
   Future<void> _search() async {
     final n = _name.text.trim();
     if (n.isEmpty) return;
+    await _find(() => widget.maple.search(n));
+  }
+
+  /// API 키 계정의 캐릭터 목록 (레벨 200 이상이 있으면 그것만)
+  Future<void> _loadMine() async {
     setState(() {
       _busy = true;
       _error = null;
       _found = null;
     });
     try {
-      final r = await widget.maple.search(n);
+      final all = await widget.maple.accountCharacters();
+      final high = all.where((c) => c.level >= 200).toList();
+      if (mounted) setState(() => _mine = high.isEmpty ? all : high);
+    } on NexonApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _find(Future<MapleLookup> Function() f) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _found = null;
+    });
+    try {
+      final r = await f();
       if (!mounted) return;
       setState(() => _found = r);
     } on NexonApiException catch (e) {
@@ -178,6 +224,32 @@ class _SearchDialogState extends State<_SearchDialog> {
             ),
             const SizedBox(height: 12),
             if (_busy) const Center(child: CircularProgressIndicator()),
+            if (!_busy && _found == null && _mine == null)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.groups_outlined, size: 20),
+                label: const Text('내 넥슨 계정 캐릭터에서 고르기'),
+                onPressed: _loadMine,
+              ),
+            if (!_busy && _found == null && _mine != null)
+              _mine!.isEmpty
+                  ? Text('이 API 키 계정에 캐릭터가 없어요', style: TextStyle(color: Ui.subtext))
+                  : ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 320),
+                      child: SingleChildScrollView(
+                        child: Column(children: [
+                          for (final c in _mine!)
+                            ListTile(
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                              title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              subtitle: Text('Lv.${c.level} · ${c.job} · ${c.world}'),
+                              trailing: widget.maple.store.characters.any((x) => x.ocid == c.ocid)
+                                  ? const Tag('추가됨')
+                                  : const Icon(Icons.chevron_right),
+                              onTap: () => _find(() => widget.maple.lookup(c.ocid)),
+                            ),
+                        ]),
+                      ),
+                    ),
             if (_error != null)
               Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             if (_found != null)

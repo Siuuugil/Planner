@@ -9,6 +9,7 @@ import '../models/game.dart';
 import '../models/maple_character.dart';
 import '../models/schedule.dart';
 import 'nexon_api.dart';
+import 'scheduler.dart';
 
 /// 검색 결과 미리보기 (아직 저장 안 함)
 class MapleLookup {
@@ -84,9 +85,26 @@ class MapleService extends ChangeNotifier {
       );
 
   /// 닉네임으로 찾기 (저장 안 함)
-  Future<MapleLookup> search(String name) async {
+  Future<MapleLookup> search(String name) async => lookup(await _api().ocid(name.trim()));
+
+  /// 이 API 키 계정의 캐릭터 (레벨 높은 순)
+  Future<List<AccountCharacter>> accountCharacters() async {
+    final j = await _api().characterList();
+    return [
+      for (final a in (j['account_list'] as List? ?? []).whereType<Map>())
+        for (final c in (a['character_list'] as List? ?? []).whereType<Map>())
+          (
+            ocid: '${c['ocid'] ?? ''}',
+            name: '${c['character_name'] ?? ''}',
+            world: '${c['world_name'] ?? ''}',
+            job: '${c['character_class'] ?? ''}',
+            level: (c['character_level'] as num?)?.toInt() ?? 0,
+          ),
+    ]..sort((a, b) => b.level.compareTo(a.level));
+  }
+
+  Future<MapleLookup> lookup(String ocid) async {
     final api = _api();
-    final ocid = await api.ocid(name.trim());
     final results = await Future.wait([api.basic(ocid), api.stat(ocid)]);
     final c = _fromBasic(newId(), ocid, results[0], NexonApi.combatPower(results[1]));
     c.putSnapshot(MapleSnapshot(
@@ -113,7 +131,13 @@ class MapleService extends ChangeNotifier {
       final results = await Future.wait([api.basic(c.ocid), api.stat(c.ocid)]);
       statCache[c.id] = results[1];
       final fresh = _fromBasic(c.id, c.ocid, results[0], NexonApi.combatPower(results[1]));
-      fresh.history.addAll(c.history);
+      // 기다리는 사이 지웠으면 되살리지 않고, 순서·장비 등은 지금 값을 이어받는다
+      final cur = store.characterById(c.id);
+      if (cur == null) return;
+      fresh
+        ..order = cur.order
+        ..history.addAll(cur.history)
+        ..gear.addAll(cur.gear);
       // 심볼 (실패해도 갱신은 계속, 이전 값 유지)
       try {
         final sym = await api.symbolEquipment(c.ocid);
@@ -121,8 +145,10 @@ class MapleService extends ChangeNotifier {
           for (final s in (sym['symbol'] as List? ?? [])) if (s is Map) MapleSymbol.fromNexon(s.cast<String, dynamic>()),
         ]);
       } catch (_) {
-        fresh.symbols.addAll(c.symbols);
+        fresh.symbols.addAll(cur.symbols);
       }
+      if (store.characterById(c.id) == null) return;
+      fresh.order = cur.order;
       fresh.putSnapshot(MapleSnapshot(
         date: kstDate(DateTime.now()),
         level: fresh.level,
@@ -135,6 +161,82 @@ class MapleService extends ChangeNotifier {
       busy.remove(c.id);
       notifyListeners();
     }
+    await loadScheduler(c, force: true);
+  }
+
+  // ── 게임 스케줄러 (숙제·보스 자동 체크) ──
+
+  final Map<String, SchedulerState> schedulerCache = {};
+  final Map<String, DateTime> _schedulerAt = {};
+
+  /// 못 불러온 까닭 (캐릭터 id → 글)
+  final Map<String, String> schedulerError = {};
+
+  bool get autoScheduler => _prefs.getBool('auto_scheduler') ?? true;
+  set autoScheduler(bool v) {
+    _prefs.setBool('auto_scheduler', v);
+    notifyListeners();
+  }
+
+  /// 게임에서 끝낸 숙제·보스를 읽어 체크한다 (체크를 풀지는 않는다). 오류는 [schedulerError]에만 남긴다. 10분 캐시
+  Future<void> loadScheduler(MapleCharacter c, {bool force = false}) async {
+    final at = _schedulerAt[c.id];
+    if (!hasKey || (!force && at != null && DateTime.now().difference(at) < const Duration(minutes: 10))) return;
+    _schedulerAt[c.id] = DateTime.now();
+    try {
+      final s = SchedulerState.fromNexon(await _api().scheduler(c.ocid));
+      schedulerCache[c.id] = s;
+      schedulerError.remove(c.id);
+      final now = store.characterById(c.id);
+      if (autoScheduler && now != null) checkFromScheduler(now, s);
+    } on NexonApiException catch (e) {
+      schedulerError[c.id] = switch (e.code) {
+        'OPENAPI00002' || 'OPENAPI00003' || 'OPENAPI00004' =>
+          'API 키를 만든 넥슨 계정의 캐릭터만 볼 수 있어요. 내 캐릭터라면 오늘 한 번 접속한 뒤 다시 불러오세요.',
+        _ => e.message,
+      };
+    } catch (_) {
+      schedulerError[c.id] = '게임 스케줄러를 읽지 못했어요.';
+    }
+    notifyListeners();
+  }
+
+  /// 스케줄러에서 끝난 것을 앱에도 체크. 새로 체크한 개수
+  int checkFromScheduler(MapleCharacter c, SchedulerState s) {
+    final g = store.findMapleGame() ?? store.crystalGame();
+    return g == null ? 0 : store.markDone(g, s.doneChores(g, c.name, DateTime.now()));
+  }
+
+  // ── 스펙 (유니온·HEXA·무릉) ──
+
+  final Map<String, MapleSpec> specCache = {};
+
+  /// 스탯·유니온·HEXA·무릉을 한꺼번에. 하나가 실패해도 나머지는 보여 준다 (전부 실패하면 오류)
+  Future<void> loadSpec(MapleCharacter c, {bool force = false}) async {
+    if (!force && specCache[c.id] != null) return;
+    final api = _api();
+    Object? error;
+    var ok = 0;
+    Future<Map<String, dynamic>> get(Future<Map<String, dynamic>> f) async {
+      try {
+        final r = await f;
+        ok++;
+        return r;
+      } catch (e) {
+        error = e;
+        return {};
+      }
+    }
+
+    final r = await Future.wait([
+      get(stat(c, force: force)),
+      get(api.union(c.ocid)),
+      get(api.hexaMatrix(c.ocid)),
+      get(api.dojang(c.ocid)),
+    ]);
+    if (ok == 0) throw error!;
+    specCache[c.id] = MapleSpec.fromNexon(r[0], r[1], r[2], r[3]);
+    notifyListeners();
   }
 
   // ── 심볼 ──
@@ -357,6 +459,35 @@ class MapleService extends ChangeNotifier {
     statCache[c.id] = s;
     notifyListeners();
     return s;
+  }
+}
+
+typedef AccountCharacter = ({String ocid, String name, String world, String job, int level});
+
+/// 스펙 요약 (저장하지 않고 화면에서만)
+class MapleSpec {
+  MapleSpec({required this.stats, this.unionLevel, this.artifactLevel, this.dojangFloor, this.hexa = const []});
+
+  /// 스탯 이름 → 값 (넥슨 final_stat 그대로)
+  final Map<String, String> stats;
+  final int? unionLevel, artifactLevel, dojangFloor;
+  final List<({String name, String type, int level})> hexa;
+
+  factory MapleSpec.fromNexon(Map<String, dynamic> stat, Map<String, dynamic> union, Map<String, dynamic> hexa,
+      Map<String, dynamic> dojang) {
+    int? i(Object? v) => (v as num?)?.toInt();
+    return MapleSpec(
+      stats: {
+        for (final s in (stat['final_stat'] as List? ?? []).whereType<Map>()) '${s['stat_name']}': '${s['stat_value'] ?? ''}',
+      },
+      unionLevel: i(union['union_level']),
+      artifactLevel: i(union['union_artifact_level']),
+      dojangFloor: i(dojang['dojang_best_floor']),
+      hexa: [
+        for (final h in (hexa['character_hexa_core_equipment'] as List? ?? []).whereType<Map>())
+          (name: '${h['hexa_core_name'] ?? ''}', type: '${h['hexa_core_type'] ?? ''}', level: i(h['hexa_core_level']) ?? 0),
+      ]..sort((a, b) => b.level.compareTo(a.level)),
+    );
   }
 }
 

@@ -40,6 +40,7 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
 - 할 일 `doneLog` (`extra`, `['YYYY-MM-DD']` 최근 60개): 끝낸 날짜 기록 (반복 할 일은 회차마다), 통계 화면용.
 - 할 일 `focusLog` (`extra`, `{'YYYY-MM-DD': 분}` 최근 120일): ⏱ 집중한 시간.
 - 일정 `remind` (`extra`, 분): 이 일정만 따로 정한 알림. 보스 파티 일정 id `party-<숙제 id>` (매주 반복 게임 일정, `lib/widgets/game_widgets.dart` `showPartyTimeDialog`).
+- 메이플 캐릭터 행 `order`(정수, 칩 순서. 한 번도 안 옮겼으면 없음 → 맨 뒤). 결정석 기록 행 `who`(잡은 캐릭터 이름, 2026-12-25부터. 없으면 숙제의 `charName`, 그것도 없으면 통계에서 '예전 기록'). 숙제는 캐릭터 id가 아니라 **이름**(`charName`)으로 묶이므로 닉네임이 바뀌면 `AppStore.upsertCharacter`가 따라 바꾸고, `deleteCharacter`는 같은 이름이 안 남을 때만 숙제·보스를 같이 지운다.
 - 메이플 캐릭터 행 `gear`: `[{slot, name, star?, grade?, addGrade?}]` 장비 요약 (장비창을 불러올 때 저장, 스펙업 체크 `specUpAdvice`·AI 코치 문맥). 게임 행 `itemPrices`: `{아이템 이름: 메소}` 메소 목표 가격 기억. 게임 행 `mainMesoPrice`·`eosMesoPrice`(원/1억, 에오스는 수수료 뗀 값): 에오스 환산 `eosRate` = 에오스 ÷ 본캐 (`Game.setMesoPrices`, 기본 2343·1197). 시세가 없던 게임은 예전 기본 ×0.55로 적힌 에오스 보스 기록을 한 번 새 비율로 맞춘다 (`AppStore._fixOldEosIncome`).
 - 메이플 게임 행 `goals`의 결정석 목표(`autoMetric: 'crystal'`)는 **리스트 순서가 우선순위**(위가 1순위). 모은 돈(가장 먼저 만든 목표의 `autoSince`부터)을 1순위부터 채운다 (`Game.recomputeCrystals`). 산 목표는 `crystalSpent: [{since, amount}]`에 남기고 그만큼 뺀다.
 - 자동으로 만드는 메이플 게임 행 id는 고정 `maple-game` (`AppStore.mapleGameId`) — 기기마다 따로 만들어 중복되던 문제 방지 (2026-12-13).
@@ -84,6 +85,8 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
   - 메이플 장비는 **메이플 공식 장비창 배치 그대로**(`EquipGrid`), 보스 줄엔 **보스 사진**(`BossIcon`, `assets/bosses/`)을 꼭 보여 준다.
   - 설정은 7묶음(`SettingsScreen(group:)`: view·noti·ai·voice·game·pc·backup), 비서는 세그먼트(`AiScreen(initialTab:)`), PC 1180px 이상은 오늘 탭 오른쪽에 이번 주 + 비서 대화.
 
+- 메이플 통계: 셈은 `lib/data/maple_stats.dart`(캐릭터별 합계는 `Game.weekIncome`과 같아야 함), 화면 `lib/screens/maple_stats_screen.dart`, 주간 막대 `lib/widgets/crystal_trend.dart`(캐릭터 색 다섯은 색약 구분 검사를 통과한 순서라 바꾸지 말 것).
+- 게임 스케줄러(`lib/maple/scheduler.dart`, `/scheduler/character-state`): API 키 계정의 캐릭터만 되고, 오늘은 `date`를 넣으면 400. 자동 체크는 이름(보스는 난이도까지)이 같을 때만, 체크를 풀지는 않는다. 실제 응답은 아직 못 봐서 필드는 공개 SDK 기준.
 - **이모지를 화면·알림 글에 넣지 않는다** (2026-12-24 사용자 요청, 필요하면 `Icons`). 예외: 동기화로 비교하는 일정 제목 `☀️ 썬데이 메이플`(바꾸면 옛 버전 기기와 서로 고쳐 씀).
 - 비서가 답하는 중 표시는 하나만: 대화는 말풍선 아래(`AiService.asking`·대기 노트), 나머지 작업은 비서 화면 위(`running`).
 - 찾기: 규칙 `lib/data/search.dart`(`searchAll`, 초성, 반복 일정은 다가오는 회차, `memory`·`auto` 노트는 뺌), 화면 `lib/screens/search_screen.dart`, Ctrl+K는 `HomeShell._onKey`. 새 종류의 기록을 만들면 `searchAll`에도 더한다.

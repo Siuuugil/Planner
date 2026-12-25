@@ -31,7 +31,7 @@ class _MapleStatsScreenState extends State<MapleStatsScreen> {
     final g = store.crystalGame() ?? store.findMapleGame();
     final names = {
       for (final c in store.characters) c.name,
-      if (g != null)
+      if (g != null && store.characters.isEmpty)
         for (final c in g.chores)
           if (c.isBoss) ?c.charName,
     }.toList();

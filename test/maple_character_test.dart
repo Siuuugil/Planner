@@ -12,6 +12,7 @@ import 'package:game_planner/maple/maple_service.dart';
 import 'package:game_planner/maple/scheduler.dart';
 import 'package:game_planner/models/game.dart';
 import 'package:game_planner/models/maple_character.dart';
+import 'package:game_planner/screens/boss_picker_screen.dart';
 import 'package:game_planner/screens/maple_stats_screen.dart';
 import 'package:game_planner/ui/kit.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -225,6 +226,37 @@ void main() {
     await tester.pumpAndSettle();
     expect([for (final c in store.characters) c.id], ['a', 'c']);
     expect(find.text('하드 루시드'), findsOneWidget);
+  });
+
+  testWidgets('보스 선택: 등록한 캐릭터만 나오고, 거기서 지울 수 있고, 없는 캐릭터의 보스를 정리한다', (tester) async {
+    final store = await _open();
+    _fill(store);
+    final g = store.mapleGame()..setBoss('옛날캐', '윌', '하드', 1, newId);
+    store.commit();
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 1600);
+    await tester.pumpWidget(StoreScope(
+        store: store,
+        child: MaterialApp(theme: appTheme(), home: BossPickerScreen(gameId: g.id, charName: '둘째캐'))));
+    await tester.pumpAndSettle();
+    expect(find.text('지금 없는 캐릭터의 보스 1개'), findsOneWidget);
+    expect(find.text('옛날캐'), findsOneWidget, reason: '정리 카드에만');
+    await tester.tap(find.widgetWithText(TextButton, '지우기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '지우기'));
+    await tester.pumpAndSettle();
+    expect(find.text('옛날캐'), findsNothing);
+    expect(store.lostBosses(g), isEmpty);
+
+    await tester.tap(find.byTooltip('둘째캐 삭제'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '삭제'));
+    await tester.pumpAndSettle();
+    expect([for (final c in store.characters) c.id], ['a', 'c']);
+    expect(find.text('둘째캐'), findsNothing);
+    expect(find.byTooltip('첫째캐 삭제'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('메이플 통계: 좁은 폰·넓은 화면에서 넘치지 않는다', (tester) async {

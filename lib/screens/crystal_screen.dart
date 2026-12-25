@@ -11,6 +11,7 @@ import '../widgets/crystal_trend.dart';
 import '../widgets/game_widgets.dart';
 import '../widgets/maple_widgets.dart';
 import 'boss_picker_screen.dart';
+import 'character_screen.dart';
 import 'maple_stats_screen.dart';
 import '../widgets/undo.dart';
 
@@ -709,9 +710,6 @@ class CrystalBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    // 캐릭터 목록에 없는 이름으로 남아 있는 보스 (전체 합계에는 들어가니 어디 있는지 알려 준다)
-    final names = {for (final c in StoreScope.of(context).characters) c.name};
-    final lost = charName == null ? 0 : g.chores.where((c) => c.isBoss && !names.contains(c.charName)).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -726,15 +724,7 @@ class CrystalBody extends StatelessWidget {
           trailing: SectionLink('통계 자세히',
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MapleStatsScreen(who: charName)))),
         ),
-        if (lost > 0)
-          AppSection(
-            child: ListTile(
-              title: Text('캐릭터 목록에 없는 보스 $lost개'),
-              subtitle: const Text('전체 보기에서 확인하고 바꿀 수 있어요'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CrystalScreen())),
-            ),
-          ),
+        LostBossesCard(g),
       ],
     );
   }

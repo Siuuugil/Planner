@@ -666,6 +666,48 @@ Future<bool> confirmDeleteCharacter(BuildContext context, MapleCharacter c) asyn
   return true;
 }
 
+/// 등록한 캐릭터가 아닌 이름의 보스들을 확인 후 지운다. 지웠으면 true
+Future<bool> confirmDeleteBosses(BuildContext context, Game g, List<Chore> list) async {
+  final store = StoreScope.read(context);
+  final names = {for (final c in list) c.charName ?? '캐릭터 미지정'}.join(', ');
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => AlertDialog(
+      title: Text('보스 ${list.length}개 지우기'),
+      content: Text('$names\n\n이 이름으로 고른 보스를 지워요. 지난 주까지 번 결정석 기록은 남아요.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('취소')),
+        FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('지우기')),
+      ],
+    ),
+  );
+  if (ok != true) return false;
+  runWithUndo(store, '보스 ${list.length}개 지움', () => store.deleteBosses(g, list), duration: const Duration(seconds: 6));
+  return true;
+}
+
+/// [CrystalBody]·보스 선택: 캐릭터 목록에 없는 이름의 보스가 남아 있으면 알려 주고 지우게 한다
+class LostBossesCard extends StatelessWidget {
+  const LostBossesCard(this.g, {super.key});
+
+  final Game g;
+
+  @override
+  Widget build(BuildContext context) {
+    final lost = StoreScope.of(context).lostBosses(g);
+    if (lost.isEmpty) return const SizedBox.shrink();
+    return AppSection(
+      child: ListTile(
+        leading: Icon(Icons.person_off_outlined, color: Ui.subtext),
+        title: Text('지금 없는 캐릭터의 보스 ${lost.length}개'),
+        subtitle: Text({for (final c in lost) c.charName ?? '캐릭터 미지정'}.join(', '),
+            maxLines: 2, overflow: TextOverflow.ellipsis),
+        trailing: TextButton(onPressed: () => confirmDeleteBosses(context, g, lost), child: const Text('지우기')),
+      ),
+    );
+  }
+}
+
 /// 넥슨 API 호출 오류를 스낵바로 보여준다.
 Future<void> runNexon(BuildContext context, Future<void> Function() f) async {
   try {

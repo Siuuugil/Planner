@@ -868,12 +868,29 @@ class AppStore extends ChangeNotifier {
         for (final x in g.chores)
           if (x.id == 'sym-${c.id}' || (!shared && x.charName == c.name)) x.id,
       };
-      g.chores.removeWhere((x) => gone.contains(x.id));
-      schedules.removeWhere((s) => s.id.startsWith('party-') && gone.contains(s.id.substring(6)));
+      _removeChores(g, gone);
       for (final goal in g.goals) {
         if (goal.autoCharId == c.id) goal.autoCharId = null;
       }
     }
+    commit();
+  }
+
+  /// 숙제와 거기 딸린 파티 일정을 같이 지운다
+  void _removeChores(Game g, Set<String> ids) {
+    g.chores.removeWhere((x) => ids.contains(x.id));
+    schedules.removeWhere((s) => s.id.startsWith('party-') && ids.contains(s.id.substring(6)));
+  }
+
+  /// 메이플 탭 캐릭터 목록에 없는 이름으로 남은 보스 (예전에 지운 캐릭터, 바뀌기 전 닉네임). 등록한 캐릭터가 없으면 빈 목록
+  List<Chore> lostBosses(Game g) {
+    if (characters.isEmpty) return [];
+    final names = {for (final c in characters) c.name};
+    return g.chores.where((c) => c.isBoss && !names.contains(c.charName)).toList();
+  }
+
+  void deleteBosses(Game g, Iterable<Chore> list) {
+    _removeChores(g, {for (final c in list) if (c.isBoss) c.id});
     commit();
   }
 

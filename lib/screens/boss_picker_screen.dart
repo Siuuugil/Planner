@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../data/app_store.dart';
 import '../data/store_scope.dart';
+import '../maple/maple_service.dart';
 import '../models/game.dart';
 import '../ui/kit.dart';
 import '../widgets/maple_widgets.dart';
+import 'character_screen.dart';
 
 /// 보스 선택: 캐릭터별로 보스마다 난이도 칩을 눌러 고르고, 파티 인원을 정한다.
 /// 프리셋(검밑솔/하세이칼/노적노칼)으로 한 번에 채울 수 있다.
@@ -20,8 +22,6 @@ class BossPickerScreen extends StatefulWidget {
 
 class _BossPickerScreenState extends State<BossPickerScreen> {
   late String? _char = widget.charName;
-  bool _init = false;
-
   static const diffColors = {
     '이지': Color(0xFF6B7280),
     '노멀': Color(0xFF0E7490),
@@ -30,12 +30,26 @@ class _BossPickerScreenState extends State<BossPickerScreen> {
     '익스트림': Color(0xFFB91C1C),
   };
 
+  /// 메이플 탭의 캐릭터와 같게. 등록한 캐릭터가 하나도 없을 때만 손으로 적은 이름을 쓴다
   List<String> _charNames(AppStore store, Game g) => {
         for (final c in store.characters) c.name,
-        for (final c in g.chores)
-          if (c.isBoss) ?c.charName,
-        ?_char,
+        if (store.characters.isEmpty) ...[
+          for (final c in g.chores)
+            if (c.isBoss) ?c.charName,
+          ?_char,
+        ] else if (g.bossPlanOf(widget.charName).isNotEmpty)
+          // 없는 캐릭터의 보스를 '변경'으로 열었을 때
+          ?widget.charName,
       }.toList();
+
+  Future<void> _delete(AppStore store, Game g, String name) async {
+    final c = store.characters.where((c) => c.name == name).firstOrNull;
+    final bosses = g.chores.where((x) => x.isBoss && x.charName == name).toList();
+    final ok = c != null
+        ? await confirmDeleteCharacter(context, c)
+        : bosses.isEmpty || await confirmDeleteBosses(context, g, bosses);
+    if (ok && mounted && _char == name) setState(() => _char = null);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,10 +57,8 @@ class _BossPickerScreenState extends State<BossPickerScreen> {
     final g = store.gameById(widget.gameId);
     if (g == null) return const AppScaffold(title: '보스 선택', body: SizedBox());
     final names = _charNames(store, g);
-    if (!_init) {
-      _init = true;
-      _char ??= names.isEmpty ? null : names.first;
-    }
+    if (!names.contains(_char)) _char = names.firstOrNull;
+    final maple = MapleScope.of(context);
     final plan = g.bossPlanOf(_char);
     final weekly = plan.entries.where((e) => !_isMonthly(e.key)).toList();
     final weeklySum = weekly.fold<int>(0, (a, e) => a + g.bossIncome(e.value.$3));
@@ -80,9 +92,13 @@ class _BossPickerScreenState extends State<BossPickerScreen> {
                       label: n,
                       selected: n == _char,
                       onTap: () => setState(() => _char = n),
+                      onDelete: () => _delete(store, g, n),
                     ),
                   ),
-                _Pill(label: '+ 캐릭터', selected: false, onTap: () => _addChar(context)),
+                if (maple != null && maple.hasKey)
+                  _Pill(label: '+ 캐릭터', selected: false, onTap: () => showCharacterSearch(context, maple))
+                else if (store.characters.isEmpty)
+                  _Pill(label: '+ 캐릭터', selected: false, onTap: () => _addChar(context)),
               ],
             ),
           ),
@@ -219,6 +235,7 @@ class _BossPickerScreenState extends State<BossPickerScreen> {
             child: ListView(
               padding: const EdgeInsets.only(bottom: 32),
               children: [
+                LostBossesCard(g),
                 Padding(
                   padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
                   child: Text('난이도를 누르면 선택, 한 번 더 누르면 해제 · 오른쪽에서 파티 인원',
@@ -457,11 +474,14 @@ class _DiffChip extends StatelessWidget {
 }
 
 class _Pill extends StatelessWidget {
-  const _Pill({required this.label, required this.selected, required this.onTap});
+  const _Pill({required this.label, required this.selected, required this.onTap, this.onDelete});
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
+
+  /// 있으면 고른 칸에 X. 우클릭·길게 누르기로도
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -470,10 +490,11 @@ class _Pill extends StatelessWidget {
         child: InkWell(
           customBorder: const StadiumBorder(),
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Center(
-              widthFactor: 1,
+          onLongPress: onDelete,
+          onSecondaryTap: onDelete,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Padding(
+              padding: EdgeInsets.only(left: 16, right: selected && onDelete != null ? 0 : 16),
               child: Text(label,
                   style: TextStyle(
                     fontSize: 14,
@@ -481,7 +502,17 @@ class _Pill extends StatelessWidget {
                     color: selected ? Ui.onText : Ui.text,
                   )),
             ),
-          ),
+            if (selected && onDelete != null)
+              IconButton(
+                tooltip: '$label 삭제',
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 40),
+                padding: EdgeInsets.zero,
+                iconSize: 18,
+                color: Ui.onText,
+                icon: const Icon(Icons.close),
+                onPressed: onDelete,
+              ),
+          ]),
         ),
       );
 }

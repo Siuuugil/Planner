@@ -244,7 +244,7 @@ class VoiceService extends ChangeNotifier {
 
 /// 읽어줄 때 이모지·기호 정리. "9:30"은 "9시 30분"으로
 String spokenText(String s) => s
-    .replaceAllMapped(RegExp(r'(?<!\d)(\d{1,2}):([0-5]\d)(?![\d:])'),
+    .replaceAllMapped(RegExp(r'(?<![\d:])(\d{1,2}):([0-5]\d)(?![\d:])'),
         (m) => m[2] == '00' ? '${m[1]}시' : '${m[1]}시 ${int.parse(m[2]!)}분')
     .replaceAll(RegExp(r'[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]', unicode: true), '')
     .replaceAll(RegExp(r'[*#`>·→]'), ' ')

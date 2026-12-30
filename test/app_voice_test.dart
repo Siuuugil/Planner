@@ -105,7 +105,9 @@ void main() {
       final v = make((t, _) async => Uint8List.fromList([t.startsWith('내일') ? 1 : 2]));
       await v.speak(text);
       expect(made, ['6|내일은 치과 가는 날이에요.', '6|끝나면 보고서를 마무리해요.']);
-      expect((played, phone, v.speaking), ([1, 2], isEmpty, false));
+      expect(played, [1, 2]);
+      expect(phone, isEmpty);
+      expect(v.speaking, isFalse);
     });
 
     test('만들지 못하면 남은 글을 폰 음성이 읽는다', () async {
@@ -124,7 +126,8 @@ void main() {
       await v.stopSpeaking();
       gate.complete(Uint8List.fromList([1]));
       await reading;
-      expect((played, phone, v.speaking), (isEmpty, isEmpty, false));
+      expect([...played, ...phone], isEmpty);
+      expect(v.speaking, isFalse);
     });
   });
 

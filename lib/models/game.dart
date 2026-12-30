@@ -66,6 +66,8 @@ class DoneMark {
     this.week,
     this.income,
     this.who,
+    this.boss,
+    this.power,
   });
 
   final String id;
@@ -82,9 +84,15 @@ class DoneMark {
   /// 보스: 잡은 캐릭터 이름 (보스 목록에서 빼도 통계에 누가 벌었는지 남게)
   final String? who;
 
+  /// 보스: 그때 잡은 보스 ('노멀 최초의 대적자'). 난이도를 바꿔도 기록이 섞이지 않게
+  final String? boss;
+
+  /// 보스: 잡은 날의 전투력 (어디까지 잡나의 '내가 잡은 기록')
+  final int? power;
+
   /// 수익만 바꾼 사본
   DoneMark withIncome(int v) =>
-      DoneMark(id: id, gameId: gameId, choreId: choreId, at: at, week: week, income: v, who: who);
+      DoneMark(id: id, gameId: gameId, choreId: choreId, at: at, week: week, income: v, who: who, boss: boss, power: power);
 
   static String idFor(Chore c, String weekKey) => c.isBoss ? 'done:${c.id}:$weekKey' : 'done:${c.id}';
 
@@ -96,6 +104,8 @@ class DoneMark {
         if (week != null) 'week': week,
         if (income != null) 'income': income,
         'who': ?who,
+        'boss': ?boss,
+        'power': ?power,
       };
 
   factory DoneMark.fromJson(Map<String, dynamic> j) => DoneMark(
@@ -106,6 +116,8 @@ class DoneMark {
         week: j['week'] as String?,
         income: (j['income'] as num?)?.toInt(),
         who: j['who'] as String?,
+        boss: j['boss'] as String?,
+        power: (j['power'] as num?)?.toInt(),
       );
 }
 
@@ -403,8 +415,21 @@ class Game {
     Map<String, int>? crystalWeeks,
     List<CrystalSpend>? crystalSpent,
     Map<String, int>? itemPrices,
-  })  : crystalSpent = crystalSpent ?? [],
+    Map<String, int>? choreTiers,
+    this.mapleRev = 0,
+    Map<String, String>? walls,
+    Map<String, EventStar>? stars,
+    Map<String, int>? picks,
+    Map<String, String>? itemPriceDates,
+    Map<String, dynamic>? extra,
+  })  : walls = walls ?? {},
+        stars = stars ?? {},
+        picks = picks ?? {},
+        itemPriceDates = itemPriceDates ?? {},
+        extra = extra ?? {},
+        crystalSpent = crystalSpent ?? [],
         itemPrices = itemPrices ?? {},
+        choreTiers = choreTiers ?? {},
         goals = goals ?? [],
         chores = chores ?? [],
         bosses = bosses ?? [],
@@ -452,6 +477,50 @@ class Game {
 
   /// 메소 목표로 만든 아이템의 마지막 가격 (이름 → 메소). 다음에 같은 걸 고르면 채워 준다
   final Map<String, int> itemPrices;
+
+  /// 메이플 숙제 표의 등급 (규칙은 `lib/maple/chore_rows.dart`). 비어 있으면 아직 안 고른 것.
+  /// `b:<묶음>`·`c:<이름표>` → 0 꼭 · 1 틈나면 · 2 안 봄, 묶음 안의 것은 3 (묶음을 따라감)
+  final Map<String, int> choreTiers;
+
+  // ── 메이플 탭 고도화 (2026-12-30) ──
+
+  /// 아래 네 가지를 아는 버전이 저장했는지 (1). 0인 행을 받으면 옛 버전이 저장한 것이라 내 값을 이어받는다
+  int mapleRev;
+
+  /// 캐릭터 id → 다음 벽 ('익스트림 스우' 또는 환산 's:90000')
+  final Map<String, String> walls;
+
+  /// 챙기는 이벤트 (넥슨 공지 번호 → 제목·끝나는 날)
+  final Map<String, EventStar> stars;
+
+  /// 담은 스펙업 ('캐릭터 id|부위|아이템|별' → 담은 순서)
+  final Map<String, int> picks;
+
+  /// [itemPrices]를 적은 날 (이름 → 'yyyy-MM-dd')
+  final Map<String, String> itemPriceDates;
+
+  /// 이 버전이 모르는 필드 (새 버전이 넣은 것). 그대로 다시 저장한다
+  final Map<String, dynamic> extra;
+
+  static const _known = {
+    'id', 'name', 'colorValue', 'resetHour', 'weeklyResetWeekday', 'goals', 'chores', 'bosses', 'crystalWeeks', 'itemPrices',
+    'choreTiers', 'crystalSpent', 'charWorlds', 'eosRate', 'mainMesoPrice', 'eosMesoPrice', 'mapleRev', 'walls', 'stars',
+    'picks', 'itemPriceDates', //
+  };
+
+  /// 옛 버전이 저장한 행이면 그 버전이 모르는 값을 [mine]에서 이어받는다
+  void inheritFrom(Game mine, Map<String, dynamic> row) {
+    if (!row.containsKey('choreTiers')) choreTiers.addAll(mine.choreTiers);
+    if (mapleRev > 0 || mine.mapleRev == 0) return;
+    mapleRev = mine.mapleRev;
+    walls.addAll(mine.walls);
+    stars.addAll(mine.stars);
+    picks.addAll(mine.picks);
+    itemPriceDates.addAll(mine.itemPriceDates);
+    for (final e in mine.extra.entries) {
+      extra.putIfAbsent(e.key, () => e.value);
+    }
+  }
 
   /// 메소 목표를 달성해서 산 기록 (모은 돈에서 뺀다)
   final List<CrystalSpend> crystalSpent;
@@ -723,6 +792,7 @@ class Game {
       c.lastDone != null && !c.lastDone!.isBefore(periodStartOf(c, now));
 
   Map<String, dynamic> toJson() => {
+        ...extra,
         'id': id,
         'name': name,
         'colorValue': colorValue,
@@ -733,11 +803,17 @@ class Game {
         if (bosses.isNotEmpty) 'bosses': bosses.map((b) => b.toJson()).toList(),
         if (crystalWeeks.isNotEmpty) 'crystalWeeks': crystalWeeks,
         if (itemPrices.isNotEmpty) 'itemPrices': itemPrices,
+        if (choreTiers.isNotEmpty) 'choreTiers': choreTiers,
         if (crystalSpent.isNotEmpty) 'crystalSpent': crystalSpent.map((e) => e.toJson()).toList(),
         if (charWorlds.isNotEmpty) 'charWorlds': charWorlds,
         if (eosRate != defaultEosRate) 'eosRate': eosRate,
         'mainMesoPrice': ?mainMesoPrice,
         'eosMesoPrice': ?eosMesoPrice,
+        if (mapleRev > 0) 'mapleRev': mapleRev,
+        if (walls.isNotEmpty) 'walls': walls,
+        if (stars.isNotEmpty) 'stars': stars.map((k, v) => MapEntry(k, v.toJson())),
+        if (picks.isNotEmpty) 'picks': picks,
+        if (itemPriceDates.isNotEmpty) 'itemPriceDates': itemPriceDates,
       };
 
   factory Game.fromJson(Map<String, dynamic> j) => Game(
@@ -763,11 +839,34 @@ class Game {
         crystalWeeks: (j['crystalWeeks'] as Map? ?? {})
             .map((k, v) => MapEntry(k as String, (v as num).toInt())),
         itemPrices: (j['itemPrices'] as Map? ?? {}).map((k, v) => MapEntry('$k', (v as num).toInt())),
+        choreTiers: (j['choreTiers'] as Map? ?? {}).map((k, v) => MapEntry('$k', (v as num).toInt())),
         crystalSpent: [
           for (final e in (j['crystalSpent'] as List? ?? []))
             if (e is Map) CrystalSpend.fromJson(e.cast<String, dynamic>()),
         ],
+        mapleRev: (j['mapleRev'] as num?)?.toInt() ?? 0,
+        walls: (j['walls'] as Map? ?? {}).map((k, v) => MapEntry('$k', '$v')),
+        stars: {
+          for (final e in (j['stars'] as Map? ?? {}).entries)
+            if (e.value is Map) '${e.key}': EventStar.fromJson((e.value as Map).cast<String, dynamic>()),
+        },
+        picks: (j['picks'] as Map? ?? {}).map((k, v) => MapEntry('$k', (v as num).toInt())),
+        itemPriceDates: (j['itemPriceDates'] as Map? ?? {}).map((k, v) => MapEntry('$k', '$v')),
+        extra: {for (final e in j.entries) if (!_known.contains(e.key)) e.key: e.value},
       );
+}
+
+/// 챙기는 이벤트. 제목과 끝나는 날을 같이 둬서, 넥슨 키가 없는 기기의 캘린더에도 나온다
+class EventStar {
+  const EventStar(this.title, this.end);
+
+  final String title;
+  final DateTime end;
+
+  Map<String, dynamic> toJson() => {'t': title, 'e': end.toIso8601String()};
+
+  factory EventStar.fromJson(Map<String, dynamic> j) =>
+      EventStar('${j['t'] ?? ''}', DateTime.tryParse('${j['e'] ?? ''}') ?? DateTime(2000));
 }
 
 /// 메소 목표를 사서 쓴 돈. [since]는 그때 저금 시작 주 (그 뒤로 모은 돈에서만 뺀다)

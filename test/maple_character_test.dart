@@ -184,7 +184,7 @@ void main() {
     expect(DoneMark.fromJson(jsonDecode(jsonEncode(store.marks.values.first.toJson())) as Map<String, dynamic>).who, isNotNull);
   });
 
-  testWidgets('칩: 고른 캐릭터의 숙제·보스만, 우클릭 메뉴로 삭제, 꾹 눌러 자리 옮기기', (tester) async {
+  testWidgets('칩: 고르기, 우클릭 메뉴로 삭제, 꾹 눌러 자리 옮기기', (tester) async {
     final store = await _open();
     _fill(store);
     addTearDown(tester.view.reset);
@@ -195,15 +195,16 @@ void main() {
     await tester.tap(find.text('메이플').last);
     await tester.pumpAndSettle();
     expect(find.text('몬스터파크'), findsOneWidget);
-    expect(find.text('무릉도장'), findsNothing);
+    expect(find.text('무릉도장'), findsOneWidget, reason: '숙제는 모든 캐릭터를 한 표에');
     expect(find.text('길드 출석'), findsOneWidget, reason: '공통');
-    await tester.tap(find.text('둘째캐'));
-    await tester.pumpAndSettle();
-    expect(find.text('몬스터파크'), findsNothing);
     await tester.tap(find.text('보스'));
     await tester.pumpAndSettle();
-    expect(find.text('하드 윌'), findsOneWidget);
-    expect(find.text('하드 루시드'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^하드 윌')), findsOneWidget, reason: '보스도 모든 캐릭터를 한 화면에');
+    expect(find.bySemanticsLabel(RegExp('^하드 루시드')), findsOneWidget);
+    await tester.tap(find.text('스펙'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('둘째캐'));
+    await tester.pumpAndSettle();
 
     // 꾹 눌러 둘째캐를 맨 앞으로 (마우스)
     final from = tester.getCenter(find.text('둘째캐').first);
@@ -216,7 +217,7 @@ void main() {
     await drag.up();
     await tester.pumpAndSettle();
     expect([for (final c in store.characters) c.id], ['b', 'a', 'c']);
-    expect(find.text('하드 윌'), findsOneWidget, reason: '순서를 바꿔도 고른 캐릭터는 그대로');
+    expect(find.textContaining('둘째캐의'), findsWidgets, reason: '순서를 바꿔도 고른 캐릭터는 그대로');
 
     await tester.tap(find.text('둘째캐').first, buttons: kSecondaryButton, kind: PointerDeviceKind.mouse);
     await tester.pumpAndSettle();
@@ -225,7 +226,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '삭제'));
     await tester.pumpAndSettle();
     expect([for (final c in store.characters) c.id], ['a', 'c']);
-    expect(find.text('하드 루시드'), findsOneWidget);
+    expect(find.text('둘째캐'), findsNothing);
   });
 
   testWidgets('보스 선택: 등록한 캐릭터만 나오고, 거기서 지울 수 있고, 없는 캐릭터의 보스를 정리한다', (tester) async {

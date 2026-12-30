@@ -429,12 +429,15 @@ class AppStore extends ChangeNotifier {
             data = x.toJson();
           case 'game':
             final x = Game.fromJson(r.data!);
-            gi >= 0 ? games[gi] = x : games.add(x);
             data = x.toJson();
+            // 옛 버전이 저장한 행이면 그 버전이 모르는 값을 이어받는다 (다음 commit 때 다시 올라간다)
+            if (gi >= 0) x.inheritFrom(games[gi], r.data!);
+            gi >= 0 ? games[gi] = x : games.add(x);
           case 'maple':
             final x = MapleCharacter.fromJson(r.data!);
-            ci >= 0 ? characters[ci] = x : characters.add(x);
             data = x.toJson();
+            if (ci >= 0) x.inheritGear(characters[ci]);
+            ci >= 0 ? characters[ci] = x : characters.add(x);
           default:
             final x = Task.fromJson(r.data!);
             ti >= 0 ? tasks[ti] = x : tasks.add(x);
@@ -891,7 +894,7 @@ class AppStore extends ChangeNotifier {
     for (final g in games) {
       final gone = {
         for (final x in g.chores)
-          if (x.id == 'sym-${c.id}' || (!shared && x.charName == c.name)) x.id,
+          if (x.id == 'sym-${c.id}' || x.id.startsWith('sym-${c.id}-') || (!shared && x.charName == c.name)) x.id,
       };
       _removeChores(g, gone);
       for (final goal in g.goals) {
@@ -956,6 +959,8 @@ class AppStore extends ChangeNotifier {
       week: c.isBoss ? week : null,
       income: c.isBoss ? g.bossIncome(c) : null,
       who: c.isBoss ? c.charName : null,
+      boss: c.isBoss ? g.bossById(c.bossId)?.name : null,
+      power: c.isBoss ? characters.where((x) => x.name == c.charName).firstOrNull?.combatPower : null,
     );
   }
 

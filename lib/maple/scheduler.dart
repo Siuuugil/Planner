@@ -1,4 +1,5 @@
 import '../models/game.dart';
+import 'chore_rows.dart';
 
 /// 게임 속 메이플 스케줄러 한 줄 (일일·주간 콘텐츠나 퀘스트)
 class SchedulerContent {
@@ -90,17 +91,33 @@ class SchedulerState {
     );
   }
 
+  /// 게임 스케줄러에 등록한 숙제 (보스 빼고, 이름표마다 하나)
+  late final List<ChoreContent> registered = {
+    for (final (p, l) in [(ChorePeriod.daily, daily), (ChorePeriod.weekly, weekly)])
+      for (final c in l)
+        if (c.registered) ChoreContent(p, c.name).key: ChoreContent(p, c.name),
+  }.values.toList();
+
+  /// 숙제 이름표 → 했는지 (등록하지 않은 것도, 지난 기록용)
+  Map<String, bool> get doneByKey {
+    final out = <String, bool>{};
+    for (final (p, l) in [(ChorePeriod.daily, daily), (ChorePeriod.weekly, weekly)]) {
+      for (final c in l) {
+        final k = ChoreContent(p, c.name).key;
+        out[k] = (out[k] ?? false) || c.done;
+      }
+    }
+    return out;
+  }
+
   /// 게임에서 끝난 앱 숙제·보스 ([charName] 것만). 보스는 난이도까지 같아야 한다 (수익이 달라서)
   List<Chore> doneChores(Game g, String charName, DateTime now) {
     final bossDone = {for (final b in bosses) if (b.done) b.title};
-    final done = {
-      for (final p in ChorePeriod.values)
-        p: {for (final c in p == ChorePeriod.daily ? daily : weekly) if (c.done) squash(c.name)},
-    };
+    final done = doneByKey;
     return [
       for (final c in g.chores)
         if (c.charName == charName && _current(g, c, now))
-          if (c.isBoss ? bossDone.contains(g.bossById(c.bossId)?.name) : done[c.period]!.contains(squash(c.title))) c,
+          if (c.isBoss ? bossDone.contains(g.bossById(c.bossId)?.name) : done[ChoreContent(c.period, c.title).key] == true) c,
     ];
   }
 
@@ -115,7 +132,10 @@ class SchedulerState {
   List<(ChorePeriod, String)> newChores(Game? g, String charName) {
     bool has(ChorePeriod p, String n) =>
         g?.chores.any((c) =>
-            !c.isBoss && c.period == p && (c.charName == null || c.charName == charName) && squash(c.title) == squash(n)) ??
+            !c.isBoss &&
+            c.period == p &&
+            (c.charName == null || c.charName == charName) &&
+            ChoreContent(p, c.title).key == ChoreContent(p, n).key) ??
         false;
     return [
       for (final c in daily) if (c.registered && !has(ChorePeriod.daily, c.name)) (ChorePeriod.daily, c.name),
@@ -137,9 +157,10 @@ class SchedulerState {
     return best.values.toList();
   }
 
-  /// [newChores]·[newBosses]를 앱에 넣는다. 넣은 개수 (commit은 부르는 쪽에서)
-  int importInto(Game g, String charName, String Function() newId) {
-    final chores = newChores(g, charName), boss = newBosses(g, charName);
+  /// [newChores]·[newBosses]를 앱에 넣는다. 넣은 개수 (commit은 부르는 쪽에서).
+  /// 화면에서는 [bossesOnly]로만 쓴다: 숙제는 등급을 고른 것만 `addKnownChores`가 넣는다
+  int importInto(Game g, String charName, String Function() newId, {bool bossesOnly = false}) {
+    final chores = bossesOnly ? const <(ChorePeriod, String)>[] : newChores(g, charName), boss = newBosses(g, charName);
     for (final (p, n) in chores) {
       g.chores.add(Chore(id: newId(), title: n, period: p, charName: charName));
     }

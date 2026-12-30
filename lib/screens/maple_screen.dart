@@ -1,29 +1,33 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
-import '../data/app_store.dart';
 import '../data/store_scope.dart';
 import '../maple/maple_service.dart';
-import '../models/game.dart';
 import '../models/maple_character.dart';
 import '../ui/kit.dart';
+import '../ui/line_icon.dart';
+import '../ui/maple_kit.dart';
 import '../widgets/app_chrome.dart';
 import '../widgets/game_widgets.dart';
 import '../widgets/maple_widgets.dart';
-import '../widgets/undo.dart';
 import 'ai_screen.dart';
+import 'character_chips.dart';
 import 'character_screen.dart';
+import 'chore_table.dart';
 import 'crystal_screen.dart';
-import 'game_detail_screen.dart';
 import 'maple_api_sections.dart';
-import 'maple_stats_screen.dart';
+import 'maple_book.dart';
+import 'maple_boss.dart';
+import 'maple_day.dart';
+import 'maple_spec.dart';
 import 'score_section.dart';
 import 'settings_screen.dart';
 import 'symbol_event_sections.dart';
 
-enum _Tab { chores, crystal, goals, growth }
+enum _Tab { chores, boss, spec, day }
 
-/// A안 메이플: 캐릭터 칩 → 결정석 카드(퀘스트 판) → [숙제 | 보스 | 목표 | 성장]
+/// 메이플: 제목 줄 → [숙제 | 보스 | 스펙 | 일정]. 모양과 움직임의 정본은 시안(2026-12-30).
+/// 칸마다 파일이 따로다: `chore_table` · `maple_boss` · `maple_spec`(+`maple_book`) · `maple_day`.
+/// 넓은 화면(1080 이상)은 두 단: 왼쪽 그 칸, 오른쪽 420에 이어지는 것
 class MapleScreen extends StatefulWidget {
   const MapleScreen({super.key});
 
@@ -34,8 +38,44 @@ class MapleScreen extends StatefulWidget {
 class _MapleScreenState extends State<MapleScreen> {
   _Tab _tab = _Tab.chores;
 
+  /// 보스 칸에서 '어디까지 잡나'를 보는 중
+  bool _reach = false;
+
+  /// PC: 왼쪽에 펼친 것 ('가져올 숙제 정하기' 또는 '강화 장부')
+  bool _sorting = false, _book = false;
+
+  /// 캐릭터 없이 손으로 시작하기를 누름
+  bool _manual = false;
+
   /// 고른 캐릭터 (순서를 바꿔도 그대로 있게 id로)
   String? _charId;
+
+  /// 스펙 자료를 이미 부른 캐릭터
+  final Set<String> _visited = {};
+
+  void _go(_Tab t) => setState(() {
+        _tab = t;
+        _sorting = _book = false;
+      });
+
+  void _setChar(String id) => setState(() => _charId = id);
+
+  /// 스펙 칸을 열 때: 전에 받은 적이 있는 장비는 새로, 강화 기록과 표본은 정해진 만큼만
+  void _visit(MapleService? m, MapleCharacter? c) {
+    if (m == null || !m.hasKey || c == null || !_visited.add(c.id)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      Future<void> quiet(Future<void> Function() f) async {
+        try {
+          await f();
+        } catch (_) {}
+      }
+
+      if (c.gear.isNotEmpty) await quiet(() => m.equipment(c));
+      if (m.extra.peersOf(c).isNotEmpty) await quiet(() => m.loadSpec(c));
+      await quiet(m.extra.loadLogs);
+      await quiet(() => m.collectPeers(firstId: c.id));
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,266 +83,320 @@ class _MapleScreenState extends State<MapleScreen> {
     final maple = MapleScope.of(context);
     final chars = store.characters;
     final char = store.characterById(_charId) ?? chars.firstOrNull;
-
-    final worlds = {for (final c in chars) c.world}.where((w) => w.isNotEmpty).join(' · ');
-    final g = store.crystalGame() ?? store.findMapleGame();
+    // 캐릭터도 숙제도 없으면 시작 안내
+    final first = chars.isEmpty && !_manual && (store.findMapleGame()?.chores.isEmpty ?? true);
 
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: ListView(
-              padding: const EdgeInsets.only(bottom: 16),
-              children: [
-                ScreenHeader(
-                  over: worlds.isEmpty ? null : worlds,
-                  title: '메이플',
-                  actions: [
-                    IconButton(
-                      tooltip: 'AI 메이플 코치',
-                      icon: Icon(Icons.auto_awesome_outlined, color: Ui.purple),
-                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AiScreen())),
-                    ),
-                    IconButton(
-                      tooltip: '메이플 통계',
-                      icon: const Icon(Icons.bar_chart_rounded),
-                      onPressed: () =>
-                          Navigator.push(context, MaterialPageRoute(builder: (_) => const MapleStatsScreen())),
-                    ),
-                    if (char != null)
-                      IconButton(
-                        tooltip: '캐릭터 정보',
-                        icon: const Icon(Icons.person_outline),
-                        onPressed: () => Navigator.push(
-                            context, MaterialPageRoute(builder: (_) => CharacterScreen(characterId: char.id))),
-                      ),
-                  ],
-                ),
-                if (chars.isEmpty)
-                  _NoCharacter(maple: maple, openSettings: () => _openSettings(context))
-                else
-                  _CharacterChips(
-                    chars: chars,
-                    selected: char!.id,
-                    onChanged: (id) => setState(() => _charId = id),
-                    onAdd: maple == null
-                        ? null
-                        : maple.hasKey
-                            ? () => showCharacterSearch(context, maple)
-                            : () => _openSettings(context),
-                  ),
-                if (g != null)
-                  CrystalHeroCard(
-                    g,
-                    charName: char?.name,
-                    onTap: () =>
-                        Navigator.push(context, MaterialPageRoute(builder: (_) => const CrystalScreen())),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                  child: SegTabs<_Tab>(
-                    items: const [
-                      (_Tab.chores, '숙제'),
-                      (_Tab.crystal, '보스'),
-                      (_Tab.goals, '목표'),
-                      (_Tab.growth, '성장'),
-                    ],
-                    value: _tab,
-                    onChanged: (t) => setState(() => _tab = t),
-                  ),
-                ),
-                ...switch (_tab) {
-                  _Tab.chores => _chores(context, char),
-                  _Tab.crystal => _crystal(context, char),
-                  _Tab.growth => _growth(char),
-                  _Tab.goals => _goals(context, char),
-                },
-              ],
+        child: LayoutBuilder(builder: (context, box) {
+          final wide = box.maxWidth >= 1080;
+          return Column(children: [
+            _header(context, maple, wide: wide, first: first),
+            Expanded(
+              child: first
+                  ? _page([_FirstGuide(maple: maple, onManual: () => setState(() => _manual = true))])
+                  : wide
+                      ? _wide(context, maple, char)
+                      : _page(_phone(context, maple, char), key: ValueKey((_tab, _reach))),
             ),
-          ),
-        ),
+          ]);
+        }),
       ),
     );
   }
+
+  Widget _page(List<Widget> children, {Key? key}) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: ListView(key: key, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: children),
+        ),
+      );
+
+  static List<Widget> _note(MapleService? m) => [if (m?.hasKey ?? false) const NexonNote()];
+
+  /// 스펙 칸의 조각들
+  ({List<Widget> chips, Widget? stale, Widget wall, Widget up, Widget peer, Widget gear, Widget grow}) _spec(
+      BuildContext context, MapleService? maple, MapleCharacter c, {double bleed = 16}) {
+    final v = SpecView(c, StoreScope.of(context), maple);
+    final stale = maple != null && !maple.choresLoading && maple.choresStale(DateTime.now());
+    return (
+      chips: [
+        const SizedBox(height: 16),
+        CharacterChips(chars: v.store.characters, selected: c.id, onChanged: _setChar, bleed: bleed),
+      ],
+      stale: stale
+          ? Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: StaleBar(at: maple.choresReceivedAt!, onReload: () => maple.prepareChores(force: true)),
+            )
+          : null,
+      wall: WallCard(v),
+      up: UpSection(v),
+      peer: PeerSection(v),
+      gear: GearSection(v),
+      grow: GrowSection(v, onBook: () => _openBook(context)),
+    );
+  }
+
+  List<Widget> _specLinks(BuildContext context, MapleService? maple, MapleCharacter c) => [
+        const SizedBox(height: 14),
+        LinkRow('환산, 레벨, 심볼, 직접 적는 목표',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _SpecMoreScreen(c.id)))),
+        if (maple != null)
+          LinkRow('캐릭터 추가하기',
+              onTap: () => maple.hasKey ? showCharacterSearch(context, maple) : _openSettings(context)),
+      ];
+
+  Widget _noChar(BuildContext context, MapleService? maple) => Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: MapleCard(padding: const EdgeInsets.all(16), children: [
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const EmptyText('캐릭터를 넣으면 다음에 잡을 보스와 올릴 장비를 보여 줘요.'),
+            if (maple != null)
+              WideButton(maple.hasKey ? '캐릭터 고르기' : '넥슨 키 넣기',
+                  ink: true,
+                  onTap: () => maple.hasKey ? showCharacterSearch(context, maple) : _openSettings(context)),
+          ]),
+        ]),
+      );
+
+  List<Widget> _phone(BuildContext context, MapleService? maple, MapleCharacter? char) {
+    switch (_tab) {
+      case _Tab.chores:
+        return [_choreTab(context, wide: false)];
+      case _Tab.boss:
+        return [
+          const SizedBox(height: 16),
+          SegTabs<bool>(
+            height: 44,
+            items: const [(false, '이번 주'), (true, '어디까지 잡나')],
+            value: _reach,
+            onChanged: (v) => setState(() => _reach = v),
+          ),
+          if (_reach)
+            BossReach(char: char, onChar: _setChar, onWall: () => _go(_Tab.spec))
+          else
+            const BossWeek(),
+          ..._note(maple),
+        ];
+      case _Tab.spec:
+        if (char == null) return [_noChar(context, maple)];
+        _visit(maple, char);
+        final p = _spec(context, maple, char);
+        return [
+          ...p.chips, ?p.stale, p.wall, p.up, p.peer, p.gear, p.grow, //
+          ..._specLinks(context, maple, char),
+          ..._note(maple),
+        ];
+      case _Tab.day:
+        return [
+          const SeasonSection(),
+          const PartySection(),
+          const EndsSection(),
+          const CalendarOptions(),
+          const DayLinks(),
+          ..._note(maple),
+        ];
+    }
+  }
+
+  /// 두 단: 왼쪽은 남는 너비, 오른쪽은 420
+  Widget _wide(BuildContext context, MapleService? maple, MapleCharacter? char) {
+    final (List<Widget> left, List<Widget> right) = _columns(context, maple, char);
+    Widget column(List<Widget> children, String key) => ListView(
+        key: ValueKey('$key$_tab$_sorting$_book'),
+        primary: false,
+        padding: const EdgeInsets.only(bottom: 28),
+        children: children);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 28),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 24, children: [
+        Expanded(child: column(left, 'l')),
+        SizedBox(width: 420, child: column(right, 'r')),
+      ]),
+    );
+  }
+
+  (List<Widget>, List<Widget>) _columns(BuildContext context, MapleService? maple, MapleCharacter? char) {
+    final note = _note(maple);
+    Widget back() => Align(
+          alignment: Alignment.centerLeft,
+          child: LinkRow('메이플로', back: true, onTap: () => setState(() => _sorting = _book = false)),
+        );
+    if (_book) {
+      if (char != null) _visit(maple, char);
+      return (
+        [back(), const BookBody(), ...note],
+        [if (char != null) GrowSection(SpecView(char, StoreScope.of(context), maple), onBook: () {})],
+      );
+    }
+    switch (_tab) {
+      case _Tab.chores:
+        if (_sorting) return ([back(), const ChoreSortBody(), ...note], [_choreTab(context, wide: true, tableOnly: true)]);
+        return (
+          [_choreTab(context, wide: true)],
+          [
+            if (char != null) WallCard(SpecView(char, StoreScope.of(context), maple)),
+            const PartySection(),
+            const EndsSection(),
+          ],
+        );
+      case _Tab.boss:
+        return (
+          [const BossWeek(wide: true), ...note],
+          [BossReach(char: char, onChar: _setChar, onWall: () => _go(_Tab.spec), bleed: 0)],
+        );
+      case _Tab.spec:
+        if (char == null) return ([_noChar(context, maple)], const []);
+        _visit(maple, char);
+        final p = _spec(context, maple, char, bleed: 0);
+        return (
+          [...p.chips, ?p.stale, p.wall, p.up, ..._specLinks(context, maple, char), ...note],
+          [p.gear, p.peer, p.grow],
+        );
+      case _Tab.day:
+        return (
+          [const SeasonSection(), const EndsSection(), const DayLinks(), ...note],
+          [const PartySection(), const CalendarOptions()],
+        );
+    }
+  }
+
+  Widget _header(BuildContext context, MapleService? maple, {required bool wide, required bool first}) {
+    final now = DateTime.now();
+    final at = maple?.choresReceivedAt;
+    final progress = maple?.historyProgress;
+    final over = StoreScope.of(context).characters.isEmpty
+        ? '아직 캐릭터가 없어요'
+        : progress != null
+            ? '지난 14일 기록 보는 중 ${progress.$1}/${progress.$2}'
+            : (maple?.choresLoading ?? false)
+                ? '게임 기록 받는 중'
+                : maple == null || !maple.hasKey || at == null
+                    ? null
+                    : receivedLabel(at, now);
+    final tabs = SegTabs<_Tab>(
+      height: 44,
+      items: const [(_Tab.chores, '숙제'), (_Tab.boss, '보스'), (_Tab.spec, '스펙'), (_Tab.day, '일정')],
+      value: _tab,
+      onChanged: _go,
+    );
+    // 받은 시각을 누르면 다시 받는다
+    final received = over == null
+        ? null
+        : GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: maple == null || at == null ? null : () => maple.prepareChores(force: true),
+            child: Text(over, style: mapleText(13, FontWeight.w500, Ui.subtext)),
+          );
+    final book = MapleIconButton(LineShape.chart, tooltip: '강화 장부와 통계', onTap: () => _openBook(context, wide: wide));
+    final title = Text('메이플', style: mapleText(28, FontWeight.w800, Ui.text, height: wide ? 1.5 : 1.15, spacing: -0.8));
+    if (wide) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(28, 22, 28, 14),
+        child: Row(spacing: 18, children: [
+          title,
+          if (!first) SizedBox(width: 380, child: tabs),
+          const Spacer(),
+          ?received,
+          book,
+          const MeButton(),
+        ]),
+      );
+    }
+    return Align(
+      alignment: Alignment.topCenter,
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [?received, title]),
+              ),
+              book,
+              const SizedBox(width: 10),
+              const MeButton(),
+            ]),
+          ),
+          if (!first) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: tabs),
+        ]),
+      ),
+    );
+  }
+
+  /// 강화 장부: PC는 왼쪽 단에, 폰은 새 화면으로
+  void _openBook(BuildContext context, {bool? wide}) => (wide ?? MediaQuery.sizeOf(context).width >= 1172)
+      ? setState(() => _book = true)
+      : Navigator.push(context, MaterialPageRoute(builder: (_) => const BookScreen()));
+
+  Widget _choreTab(BuildContext context, {required bool wide, bool tableOnly = false}) => ChoreTab(
+        tableOnly: tableOnly,
+        onSort: () => wide
+            ? setState(() => _sorting = true)
+            : Navigator.push(context, MaterialPageRoute(builder: (_) => const ChoreSortScreen())),
+        onEvents: () => _go(_Tab.day),
+      );
 
   void _openSettings(BuildContext context) =>
-      Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen()));
+      Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen(group: 'game')));
+}
 
-  /// 고른 캐릭터의 숙제 + 모든 캐릭터 공통 숙제
-  List<Widget> _chores(BuildContext context, MapleCharacter? char) {
+/// 시안에 없는 예전 기능들: 환산 · 레벨과 성장 · 심볼 · 직접 적는 목표 · 메소 목표 · AI 코치 · 캐릭터 정보
+class _SpecMoreScreen extends StatefulWidget {
+  const _SpecMoreScreen(this.charId);
+
+  final String charId;
+
+  @override
+  State<_SpecMoreScreen> createState() => _SpecMoreScreenState();
+}
+
+class _SpecMoreScreenState extends State<_SpecMoreScreen> {
+  bool _growth = true;
+
+  @override
+  Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final g = store.findMapleGame();
-    final now = DateTime.now();
-    final names = {for (final c in store.characters) c.name};
-    final plain = g?.chores.where((c) => !c.isBoss).toList() ?? [];
-    // 캐릭터 목록에 없는 이름의 숙제도 공통에 보여 준다 (숨어 버리지 않게)
-    final common = char == null ? <Chore>[] : plain.where((c) => !names.contains(c.charName)).toList();
-    List<Chore> of(ChorePeriod p) =>
-        plain.where((c) => c.period == p && (char == null || c.charName == char.name)).toList();
-    final daily = of(ChorePeriod.daily);
-    final weekly = of(ChorePeriod.weekly);
-    String count(List<Chore> l) => '${l.where((c) => g!.isChoreDone(c, now)).length}/${l.length}';
-    final others = store.games.where((x) => x != g).toList();
-
-    return [
-      if (char != null) SchedulerSection(char, key: ValueKey(char.id)),
-      AppSection(
-        title: g == null ? '일일 숙제' : '일일 숙제 · 매일 ${g.resetHour}시 초기화',
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (daily.isNotEmpty) CountBadge(count(daily)),
-          AddButton(tooltip: '일일 숙제 추가', onPressed: () => showChoreEditor(context, store.mapleGame(), charName: char?.name)),
-        ]),
-        child: daily.isEmpty
-            ? const EmptyHint('예: 몬스터 파크, 우르스, 아케인리버 일일 퀘스트')
-            : Column(children: daily.map((c) => ChoreTile(game: g!, chore: c)).toList()),
-      ),
-      AppSection(
-        title: g == null
-            ? '주간 숙제'
-            : '주간 숙제 · ${weekdayNames[g.weeklyResetWeekday - 1]}요일 ${g.resetHour}시 초기화',
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (weekly.isNotEmpty) CountBadge(count(weekly)),
-          AddButton(
-            tooltip: '주간 숙제 추가',
-            onPressed: () => showChoreEditor(context, store.mapleGame(), period: ChorePeriod.weekly, charName: char?.name),
-          ),
-        ]),
-        child: weekly.isEmpty
-            ? const EmptyHint('예: 길드 컨텐츠, 에픽 던전 · 보스는 보스 탭에서')
-            : Column(children: weekly.map((c) => ChoreTile(game: g!, chore: c)).toList()),
-      ),
-      if (common.isNotEmpty)
-        AppSection(
-          title: '모든 캐릭터 공통',
-          subtitle: '한 번 체크하면 끝이에요. 캐릭터마다 따로 하는 숙제라면 나누세요',
-          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-            CountBadge(count(common)),
-            SectionLink('캐릭터별로 나누기', onTap: () => _splitCommon(context, g!, common, char!)),
-          ]),
-          child: Column(children: common.map((c) => ChoreTile(game: g!, chore: c)).toList()),
+    final c = store.characterById(widget.charId);
+    return AppScaffold(
+      title: c == null ? '성장과 목표' : '${c.name} 성장과 목표',
+      actions: [
+        IconButton(
+          tooltip: 'AI 메이플 코치',
+          icon: Icon(Icons.auto_awesome_outlined, color: Ui.purple),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AiScreen())),
         ),
-      const EventSection(),
-      AppSection(
-        title: '다른 게임',
-        trailing: AddButton(tooltip: '게임 추가', onPressed: () => showGameEditor(context)),
-        child: others.isEmpty
-            ? const EmptyHint('메이플 말고 다른 게임 숙제도 여기서 관리할 수 있어요')
-            : Column(
-                children: others.map((x) {
-                  final left = x.chores.where((c) => !x.isChoreDone(c, now)).length;
-                  return ListTile(
-                    leading: CircleAvatar(radius: 6, backgroundColor: Color(x.colorValue)),
-                    title: Text(x.name),
-                    subtitle: Text('남은 숙제 $left · 목표 ${x.goals.length}'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => GameDetailScreen(gameId: x.id)),
-                    ),
-                  );
-                }).toList(),
-              ),
-      ),
-      if (g != null)
-        Center(
-          child: TextButton.icon(
-            icon: const Icon(Icons.tune, size: 18),
-            label: const Text('메이플 초기화 시각·색 바꾸기'),
-            onPressed: () => showGameEditor(context, existing: g),
+        if (c != null)
+          IconButton(
+            tooltip: '캐릭터 정보',
+            icon: const Icon(Icons.person_outline),
+            onPressed: () =>
+                Navigator.push(context, MaterialPageRoute(builder: (_) => CharacterScreen(characterId: c.id))),
+          ),
+      ],
+      body: ListView(padding: const EdgeInsets.only(top: 4, bottom: 32), children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: SegTabs<bool>(
+            items: const [(true, '성장'), (false, '목표')],
+            value: _growth,
+            onChanged: (v) => setState(() => _growth = v),
           ),
         ),
-    ];
-  }
-
-  /// 공통 숙제를 고른 캐릭터들 것으로 나눈다
-  Future<void> _splitCommon(BuildContext context, Game g, List<Chore> common, MapleCharacter char) async {
-    final store = StoreScope.read(context);
-    final names = {char.name, for (final c in store.characters) c.name};
-    final chosen = {...names};
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => StatefulBuilder(
-        builder: (d, setD) => AlertDialog(
-          title: const Text('캐릭터별로 나누기'),
-          content: SizedBox(
-            width: 360,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('공통 숙제 ${common.length}개를 고른 캐릭터마다 하나씩 만들어요.', style: TextStyle(color: Ui.subtext)),
-                const SizedBox(height: 12),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final n in names)
-                    FilterChip(
-                      label: Text(n),
-                      labelStyle: TextStyle(
-                          fontSize: 13, fontWeight: FontWeight.w600, color: chosen.contains(n) ? Ui.onText : Ui.text),
-                      selected: chosen.contains(n),
-                      onSelected: (v) => setD(() => v ? chosen.add(n) : chosen.remove(n)),
-                    ),
-                ]),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('취소')),
-            FilledButton(onPressed: chosen.isEmpty ? null : () => Navigator.pop(d, true), child: const Text('나누기')),
-          ],
-        ),
-      ),
+        if (c != null && _growth) ...[
+          ScoreSection(c, key: ValueKey('h${c.id}')),
+          CharacterGrowthSection(c, key: ValueKey('g${c.id}')),
+          SpecSection(c, key: ValueKey('s${c.id}')),
+          SymbolSection(c),
+        ],
+        if (!_growth) ..._goals(context, c),
+      ]),
     );
-    if (ok != true) return;
-    runWithUndo(store, '공통 숙제를 ${chosen.length}개 캐릭터로 나눔', () {
-      for (final c in common) {
-        g.splitChore(c, [for (final n in names) if (chosen.contains(n)) n], newId);
-      }
-      store.commit();
-    });
-  }
-
-  List<Widget> _crystal(BuildContext context, MapleCharacter? char) {
-    final store = StoreScope.of(context);
-    final g = store.crystalGame() ?? store.findMapleGame();
-    if (g == null) {
-      return [
-        AppSection(
-          title: '보스 결정석',
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('매주 잡는 보스를 등록하면 주간 메소 수익을 계산해 줘요.',
-                    style: TextStyle(color: Ui.subtext)),
-                const SizedBox(height: 10),
-                FilledButton(
-                  onPressed: () => showBossChoreEditor(context, store.mapleGame(), charName: char?.name),
-                  child: const Text('보스 선택하기'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ];
-    }
-    return [CrystalBody(g, summary: false, charName: char?.name)];
-  }
-
-  List<Widget> _growth(MapleCharacter? c) {
-    if (c == null) {
-      return const [AppSection(child: EmptyHint('캐릭터를 추가하면 레벨·전투력 변화와 장비를 볼 수 있어요'))];
-    }
-    return [
-      ScoreSection(c, key: ValueKey('h${c.id}')),
-      CharacterGrowthSection(c, key: ValueKey('g${c.id}')),
-      SpecSection(c, key: ValueKey('s${c.id}')),
-      SymbolSection(c),
-      CharacterGearSection(c, key: ValueKey('e${c.id}')),
-    ];
   }
 
   List<Widget> _goals(BuildContext context, MapleCharacter? c) {
@@ -318,201 +412,58 @@ class _MapleScreenState extends State<MapleScreen> {
       CrystalGoalSection(g ?? store.crystalGame() ?? store.mapleGame()),
       if (c == null || common.isNotEmpty)
         AppSection(
-        title: c == null ? '직접 기록하는 목표' : '모든 캐릭터 공통 목표',
-        trailing: AddButton(tooltip: '목표 추가', onPressed: () => showGoalEditor(context, store.mapleGame())),
-        child: common.isEmpty
-            ? const EmptyHint('예: 스타포스 22성, 유니온 8000 — 현재값을 직접 고쳐가며 기록')
-            : Column(children: common.map((x) => GoalTile(game: g!, goal: x)).toList()),
-      ),
+          title: c == null ? '직접 기록하는 목표' : '모든 캐릭터 공통 목표',
+          trailing: AddButton(tooltip: '목표 추가', onPressed: () => showGoalEditor(context, store.mapleGame())),
+          child: common.isEmpty
+              ? const EmptyHint('예: 스타포스 22성, 유니온 8000 — 현재값을 직접 고쳐가며 기록')
+              : Column(children: common.map((x) => GoalTile(game: g!, goal: x)).toList()),
+        ),
     ];
   }
 }
 
 /// 캐릭터 없을 때 시작 안내
-class _NoCharacter extends StatelessWidget {
-  const _NoCharacter({required this.maple, required this.openSettings});
+class _FirstGuide extends StatelessWidget {
+  const _FirstGuide({required this.maple, required this.onManual});
 
   final MapleService? maple;
-  final VoidCallback openSettings;
+  final VoidCallback onManual;
 
   @override
   Widget build(BuildContext context) {
     final hasKey = maple?.hasKey ?? false;
-    return AppSection(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('내 캐릭터 불러오기', style: Ui.title(18)),
-          const SizedBox(height: 6),
-          Text(
-            hasKey
-                ? '닉네임으로 검색하면 레벨·전투력이 자동으로 기록되고 목표에 반영돼요.'
-                : '넥슨 Open API 키를 넣으면 닉네임으로 캐릭터를 불러올 수 있어요.',
-            style: TextStyle(color: Ui.subtext, height: 1.45),
-          ),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: maple == null
-                ? null
-                : hasKey
-                    ? () => showCharacterSearch(context, maple!)
-                    : openSettings,
-            child: Text(hasKey ? '닉네임으로 검색' : 'API 키 입력하기'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 캐릭터 칩 가로줄 + 맨 끝 "캐릭터 추가". 꾹 눌러 끌면 자리 옮기기, 우클릭하면 메뉴
-class _CharacterChips extends StatelessWidget {
-  const _CharacterChips({required this.chars, required this.selected, required this.onChanged, this.onAdd});
-
-  final List<MapleCharacter> chars;
-  final String selected;
-  final ValueChanged<String> onChanged;
-  final VoidCallback? onAdd;
-
-  Future<void> _menu(BuildContext context, MapleCharacter c, Offset at) async {
-    final maple = MapleScope.of(context);
-    final area = Overlay.of(context).context.findRenderObject()! as RenderBox;
-    PopupMenuItem<String> item(String v, IconData icon, String text, {Color? color, bool enabled = true}) => PopupMenuItem(
-          value: v,
-          enabled: enabled,
-          height: 44,
-          child: Row(children: [
-            Icon(icon, size: 20, color: color ?? Ui.subtext),
-            const SizedBox(width: 12),
-            Text(text, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: enabled ? color ?? Ui.text : Ui.subtext)),
+    Widget card(String title, String text, [Widget? action]) => Container(
+          margin: const EdgeInsets.only(top: 14),
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(color: Ui.card, borderRadius: BorderRadius.circular(22)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(title, style: mapleText(19, FontWeight.w800, Ui.text, spacing: -0.4)),
+            const SizedBox(height: 6),
+            KeepWords(text, style: mapleText(14, FontWeight.w400, Ui.subtext)),
+            if (action != null) ...[const SizedBox(height: 14), action],
           ]),
         );
-    final v = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromRect(at & Size.zero, Offset.zero & area.size),
-      color: Ui.card,
-      surfaceTintColor: Colors.transparent,
-      constraints: const BoxConstraints(minWidth: 190),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Ui.line)),
-      items: [
-        item('info', Icons.person_outline, '캐릭터 정보'),
-        item('stats', Icons.bar_chart_rounded, '통계 보기'),
-        item('refresh', Icons.refresh, '지금 갱신', enabled: maple != null && maple.hasKey && !maple.busy.contains(c.id)),
-        const PopupMenuDivider(),
-        item('delete', Icons.delete_outline, '캐릭터 삭제', color: Ui.red),
-      ],
-    );
-    if (v == null || !context.mounted) return;
-    switch (v) {
-      case 'info':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => CharacterScreen(characterId: c.id)));
-      case 'stats':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => MapleStatsScreen(who: c.name)));
-      case 'refresh':
-        runNexon(context, () => maple!.refresh(c));
-      case 'delete':
-        confirmDeleteCharacter(context, c);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final maple = MapleScope.of(context);
-    Widget chip(MapleCharacter c) {
-      final on = c.id == selected;
-      return Material(
-        color: Ui.card,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: on ? Ui.text : Ui.line, width: on ? 1.5 : 1),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => onChanged(c.id),
-          onSecondaryTapUp: (e) => _menu(context, c, e.globalPosition),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              CharacterAvatar(c.image, size: 44),
-              const SizedBox(width: 10),
-              Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(c.name, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
-                  Text('Lv.${c.level} · ${c.world}',
-                      style: TextStyle(fontSize: 12, color: Ui.subtext, fontFeatures: Ui.tabular)),
-                ],
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      card(
+        '캐릭터부터 고를게요',
+        hasKey ? '내 계정 캐릭터가 목록으로 나와요. 닉네임을 칠 필요 없어요.' : '넥슨 키를 넣으면 내 계정 캐릭터가 목록으로 나와요. 닉네임을 칠 필요 없어요.',
+        maple == null
+            ? null
+            : WideButton(
+                hasKey ? '캐릭터 고르기' : '넥슨 키 넣기',
+                onTap: () => hasKey
+                    ? showCharacterSearch(context, maple!)
+                    : Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen(group: 'game'))),
+                ink: true,
               ),
-              if (maple?.busy.contains(c.id) ?? false) ...[
-                const SizedBox(width: 8),
-                const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
-              ],
-            ]),
-          ),
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: SizedBox(
-        height: 64,
-        child: ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
-          child: ReorderableListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            buildDefaultDragHandles: false,
-            // 들어 올린 칩: 살짝 커지고 그림자
-            proxyDecorator: (child, _, anim) => AnimatedBuilder(
-              animation: anim,
-              builder: (_, _) => Transform.scale(
-                scale: 1 + 0.04 * anim.value,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.18 * anim.value), blurRadius: 14, offset: const Offset(0, 5))],
-                  ),
-                  child: child,
-                ),
-              ),
-            ),
-            onReorderItem: (from, to) {
-              final store = StoreScope.read(context);
-              if (from != to) runWithUndo(store, '캐릭터 순서 바꿈', () => store.moveCharacter(from, to));
-            },
-            footer: onAdd == null
-                ? null
-                : Material(
-                    color: Ui.field,
-                    borderRadius: BorderRadius.circular(16),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: onAdd,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Row(children: [
-                          Icon(Icons.person_add_alt, size: 18, color: Ui.subtext),
-                          const SizedBox(width: 6),
-                          Text('캐릭터 추가',
-                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Ui.subtext)),
-                        ]),
-                      ),
-                    ),
-                  ),
-            children: [
-              for (final (i, c) in chars.indexed)
-                ReorderableDelayedDragStartListener(
-                  key: ValueKey(c.id),
-                  index: i,
-                  child: Padding(padding: const EdgeInsets.only(right: 8), child: chip(c)),
-                ),
-            ],
-          ),
-        ),
       ),
-    );
+      card('숙제는 앱이 먼저 골라요', '지난 14일 동안 게임에서 한 것만 "꼭"으로 올려요. 안 한 건 처음부터 안 보여요.'),
+      card('잡고 싶은 보스 하나만', '전투력 목표를 숫자로 적지 않아도 돼요. 보스를 고르면 얼마나 모자란지 나와요.'),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+        child: Text('키 없이도 숙제 표와 보스 체크는 손으로 쓸 수 있어요.', style: mapleText(12.5, FontWeight.w500, Ui.subtext)),
+      ),
+      WideButton('손으로 시작하기', onTap: onManual),
+    ]);
   }
 }

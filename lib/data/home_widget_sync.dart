@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:intl/intl.dart';
 
+import '../maple/chore_rows.dart';
 import '../models/game.dart';
 import '../models/task.dart';
 import 'app_store.dart';
@@ -109,13 +110,9 @@ bool applyWidgetCheck(AppStore store, String id, DateTime now) {
   } else if (p.length == 3 && p[0] == 'c') {
     final g = store.gameById(p[1]);
     if (g == null) return false;
-    for (final c in g.chores) {
-      if (c.id == p[2]) {
-        if (g.isChoreDone(c, now)) return false;
-        store.toggleChore(g, c);
-        return true;
-      }
-    }
+    // 묶음 한 줄은 숙제 id가 쉼표로 이어져 온다
+    final ids = p[2].split(',').toSet();
+    return store.markDone(g, g.chores.where((c) => ids.contains(c.id)).toList()) > 0;
   }
   return false;
 }
@@ -127,9 +124,13 @@ List<Map<String, String>> widgetItems(AppStore store, DateTime now, {int max = 4
   ];
   if (!store.hideGames) {
     for (final Game g in store.games) {
-      for (final c in g.chores) {
-        if (g.isMonthly(c) || c.isBoss || g.isChoreDone(c, now)) continue;
-        out.add({'i': 'c|${g.id}|${c.id}', 't': c.charName == null ? c.title : '${c.title} · ${c.charName}'});
+      for (final c in choreCells(g, store.characters)) {
+        final left = c.left(g, now).toList();
+        if (left.isEmpty) continue;
+        out.add({
+          'i': 'c|${g.id}|${left.map((x) => x.id).join(',')}',
+          't': c.charName == null ? c.name : '${c.name} · ${c.charName}',
+        });
       }
     }
   }
@@ -145,7 +146,8 @@ List<Map<String, String>> widgetItems(AppStore store, DateTime now, {int max = 4
   var chores = 0;
   if (!hide) {
     for (final g in store.games) {
-      chores += g.chores.where((c) => !g.isMonthly(c) && !g.isChoreDone(c, now)).length;
+      chores += choreCells(g, store.characters).where((c) => !c.done(g, now)).length +
+          g.chores.where((c) => c.isBoss && !g.isMonthly(c) && !g.isChoreDone(c, now)).length;
     }
   }
   final title = [

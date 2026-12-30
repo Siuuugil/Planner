@@ -43,7 +43,7 @@ void main() {
       ]);
       maple.syncSymbolChore(c);
       final chore = store.mapleGame().chores.single;
-      expect((chore.id, chore.title, chore.charName), ('sym-c1', '심볼 일일 · 단풍이 (어센틱 1)', '단풍이'));
+      expect((chore.id, chore.title, chore.charName), ('sym-c1-세르니움', '세르니움 심볼', '단풍이'));
       expect(maple.daysToMax(c.symbols[1]), ((224 + 9 * 25 + 100 + 9 * 36 + 120 + 9 * 49 + 140 + 9 * 64 + 160 + 9 * 81 + 180 + 9 * 100 + 200) / 10).ceil());
 
       final done = MapleCharacter(id: 'c1', name: '단풍이', ocid: 'o', symbols: [MapleSymbol(name: '아케인심볼 : 소멸의 여로', level: 20)]);

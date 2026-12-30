@@ -110,7 +110,7 @@ class NotifyService extends ChangeNotifier {
   }
 
   Future<void> _apply() async {
-    upcoming = planReminders(store, settings, DateTime.now());
+    upcoming = planReminders(store, settings, DateTime.now(), parties: _prefs.getBool('cal_party') ?? true);
     notifyListeners();
     if (kIsWeb) return;
     try {

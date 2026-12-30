@@ -220,7 +220,7 @@ class _ActionRow extends StatelessWidget {
               () => showBossChoreEditor(context, g, charName: charName)),
           const SizedBox(width: 10),
           tile(Icons.sell_outlined, const Color(0xFF6D4C41), '가격표', '결정석 가격 수정',
-              () => Navigator.push(context, MaterialPageRoute(builder: (_) => _PriceScreen(gameId: g.id)))),
+              () => Navigator.push(context, MaterialPageRoute(builder: (_) => CrystalPriceScreen(gameId: g.id)))),
         ],
       ),
     );
@@ -680,8 +680,8 @@ Future<void> showBossChoreEditor(BuildContext context, Game g, {Chore? existing,
 }
 
 /// 결정석 가격표 화면
-class _PriceScreen extends StatelessWidget {
-  const _PriceScreen({required this.gameId});
+class CrystalPriceScreen extends StatelessWidget {
+  const CrystalPriceScreen({super.key, required this.gameId});
 
   final String gameId;
 

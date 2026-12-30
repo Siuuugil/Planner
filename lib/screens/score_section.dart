@@ -324,3 +324,19 @@ class _WriteSheetState extends State<_WriteSheet> {
     );
   }
 }
+
+/// 환산만 따로 (다음 벽 카드에서)
+class ScorePage extends StatelessWidget {
+  const ScorePage({super.key, required this.charId});
+
+  final String charId;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = StoreScope.of(context).characterById(charId);
+    return AppScaffold(
+      title: '환산 적기',
+      body: c == null ? const SizedBox() : ListView(padding: const EdgeInsets.only(top: 8, bottom: 32), children: [ScoreSection(c)]),
+    );
+  }
+}

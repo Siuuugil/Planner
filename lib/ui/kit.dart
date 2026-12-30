@@ -569,15 +569,17 @@ class StatCard extends StatelessWidget {
 
 /// A안 세그먼트: field 통 안에 버튼, 눌린 칸만 card 바탕 (높이 38)
 class SegTabs<T> extends StatelessWidget {
-  const SegTabs({super.key, required this.items, required this.value, required this.onChanged});
+  const SegTabs({super.key, required this.items, required this.value, required this.onChanged, this.height = 40});
 
+  /// 메이플 탭은 44 (시안)
+  final double height;
   final List<(T, String)> items;
   final T value;
   final ValueChanged<T> onChanged;
 
   @override
   Widget build(BuildContext context) => Container(
-        height: 40,
+        height: height,
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(color: Ui.field, borderRadius: BorderRadius.circular(14)),
         child: Row(

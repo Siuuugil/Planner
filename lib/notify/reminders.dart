@@ -1,4 +1,6 @@
 import '../data/app_store.dart';
+import '../maple/chore_rows.dart';
+import '../maple/season.dart';
 import '../models/game.dart';
 import '../models/repeat.dart';
 import '../widgets/maple_widgets.dart' show koreanNumber;
@@ -73,6 +75,9 @@ List<Reminder> planReminders(
   DateTime now, {
   int days = 7,
   int limit = 60,
+
+  /// 파티 시간도 알릴지 (메이플 일정 칸의 스위치)
+  bool parties = true,
 }) {
   if (!s.enabled) return [];
   final end = now.add(Duration(days: days));
@@ -93,7 +98,7 @@ List<Reminder> planReminders(
   if (s.scheduleLeadMinutes > 0) {
     // 반복 일정은 날짜마다 펼쳐서 (회차마다 알림 키가 다름)
     for (final e in store.schedulesBetween(now, days + 1)) {
-      if (e.done) continue;
+      if (e.done || (!parties && e.id.startsWith('party-'))) continue;
       final kind = e.gameId == null ? '일정' : '게임 일정';
       final key = e.isRepeat ? 's:${e.id}:${dayKey(e.start)}' : 's:${e.id}';
       if (e.allDay) {
@@ -110,6 +115,16 @@ List<Reminder> planReminders(
     }
   }
 
+  // 챌린저스 시즌: 종료 리프가 열려 있는 동안 날마다
+  final season = seasonAt(now) ?? seasonAt(end);
+  if (season != null && store.characters.any((c) => c.world.contains('챌린저스'))) {
+    final (from, to, _) = season.moves.last;
+    for (var d = from; !d.isAfter(to); d = DateTime(d.year, d.month, d.day + 1)) {
+      add(Reminder('season:${dayKey(d)}', atHour(d), '챌린저스 리프가 ${to.month}월 ${to.day}일에 끝나요',
+          '그때까지 안 옮기면 캐릭터와 아이템이 사라져요'));
+    }
+  }
+
   for (final t in store.tasks) {
     if (t.done || t.due == null) continue;
     add(Reminder('t:${t.id}', atHour(t.due!), '오늘 마감 (${t.category.label})', t.title));
@@ -118,9 +133,15 @@ List<Reminder> planReminders(
   if (s.choreHoursBefore > 0) {
     final before = Duration(hours: s.choreHoursBefore);
     for (final g in store.games) {
-      final daily = g.chores.where((c) => c.period == ChorePeriod.daily).toList();
+      // 메이플 숙제는 표의 한 칸을 하나로 세고 '꼭' 하는 것만 알린다
+      final cells = choreCells(g, store.characters);
+      final daily = cells.where((c) => c.period == ChorePeriod.daily).toList();
       // 월간 보스는 주간 초기화와 상관없어서 뺀다
-      final weekly = g.chores.where((c) => c.period == ChorePeriod.weekly && !g.isMonthly(c)).toList();
+      final weekly = [
+        ...cells.where((c) => c.period == ChorePeriod.weekly),
+        for (final c in g.chores)
+          if (c.isBoss && !g.isMonthly(c)) (name: c.title, charName: c.charName, period: c.period, chores: [c]),
+      ];
 
       if (daily.isNotEmpty) {
         final start = g.periodStart(ChorePeriod.daily, now);
@@ -128,7 +149,7 @@ List<Reminder> planReminders(
           final reset = DateTime(start.year, start.month, start.day + k, g.resetHour);
           // 지금 기간은 남은 개수가 확정, 이후 기간은 초기화되어 전부 남는다.
           final left = k == 1
-              ? daily.where((c) => !g.isChoreDone(c, now)).length
+              ? daily.where((c) => !c.done(g, now)).length
               : daily.length;
           if (left == 0) continue;
           add(Reminder(
@@ -147,9 +168,9 @@ List<Reminder> planReminders(
       if (weekly.isNotEmpty) {
         final start = g.periodStart(ChorePeriod.weekly, now);
         final reset = DateTime(start.year, start.month, start.day + 7, g.resetHour);
-        final undone = weekly.where((c) => !g.isChoreDone(c, now)).toList();
+        final undone = weekly.where((c) => !c.done(g, now)).toList();
         final left = undone.length;
-        final meso = undone.fold<int>(0, (a, c) => a + g.bossIncome(c));
+        final meso = undone.expand((c) => c.chores).fold<int>(0, (a, c) => a + g.bossIncome(c));
         if (left > 0) {
           add(Reminder(
             'cw:${g.id}',

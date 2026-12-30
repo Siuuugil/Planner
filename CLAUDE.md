@@ -44,8 +44,10 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
 - 메이플 캐릭터 행 `gear`: `[{slot, name, star?, grade?, addGrade?}]` 장비 요약 (장비창을 불러올 때 저장, 스펙업 체크 `specUpAdvice`·AI 코치 문맥). 게임 행 `itemPrices`: `{아이템 이름: 메소}` 메소 목표 가격 기억. 게임 행 `mainMesoPrice`·`eosMesoPrice`(원/1억, 에오스는 수수료 뗀 값): 에오스 환산 `eosRate` = 에오스 ÷ 본캐 (`Game.setMesoPrices`, 기본 2343·1197). 시세가 없던 게임은 예전 기본 ×0.55로 적힌 에오스 보스 기록을 한 번 새 비율로 맞춘다 (`AppStore._fixOldEosIncome`).
 - 메이플 캐릭터 행 `scores`: `[{date, score?, hexa?}]` 직접 적은 환산·헥사환산 (하루 1개, 2026-12-30). 화면 `lib/screens/score_section.dart`. **환산주스탯(maplescouter.com)에는 자동으로 접속하거나 화면을 읽지 않는다** — 이용약관 제15조가 자동화 수단과 다른 앱의 데이터로 쓰는 것을 금지. 링크로 열고, 사용자가 복사한 숫자만 쓴다.
 - 메이플 게임 행 `goals`의 결정석 목표(`autoMetric: 'crystal'`)는 **리스트 순서가 우선순위**(위가 1순위). 모은 돈(가장 먼저 만든 목표의 `autoSince`부터)을 1순위부터 채운다 (`Game.recomputeCrystals`). 산 목표는 `crystalSpent: [{since, amount}]`에 남기고 그만큼 뺀다.
+- 메이플 게임 행 `choreTiers`: 숙제 표의 등급 `{줄: 0 꼭 | 1 틈나면 | 2 안 봄}` (2026-12-30). 줄 이름은 묶음 `b:gr`, 하나짜리 `c:<d|w>:<이름>`, 묶음 안의 것은 `c:… = 3`(묶음을 따라감), `picked` = 처음 고르기를 마침. 이 필드가 없는 게임 행을 받으면 내 것을 이어받는다 (`AppStore.applyRemote`). '안 봄'이어도 숙제·완료 기록은 지우지 않는다.
+- 메이플 게임 행 (2026-12-30, 보스·스펙·일정 칸): `mapleRev`(1 = 이 필드들을 아는 버전이 저장함), `walls` `{캐릭터 id: 보스 이름 | 's:환산'}` 다음 벽, `stars` `{이벤트 공지 번호: {title, end}}` 챙기는 이벤트, `picks` `{'캐릭터|자리|아이템|별': 순서}` 담은 것, `itemPriceDates` `{아이템: yyyy-MM-dd}`. 완료 기록 행 `boss`(잡은 보스 이름)·`power`(그때 전투력). 캐릭터 행 `gear`의 `icon`·`level`. **옛 버전이 저장한 행에는 이 칸이 없어서** 받을 때 내 것을 이어받는다 (`Game.inheritFrom`, `MapleCharacter.inheritGear`). 모르는 칸은 `Game.extra`에 두었다가 그대로 저장하니, 새 칸을 만들면 이 두 함수도 같이 고친다. 담은 것이 만든 메소 목표 id는 `up-<picks 열쇠>`.
 - 자동으로 만드는 메이플 게임 행 id는 고정 `maple-game` (`AppStore.mapleGameId`) — 기기마다 따로 만들어 중복되던 문제 방지 (2026-12-13).
-- 메이플 게임 행의 자동 숙제 id `sym-<캐릭터 id>`(심볼 일일), 썬데이 메이플 일정 id `nx-evt-<공지 번호>`(그날 종일 게임 일정) — id가 정해져 있어 여러 기기에서 겹치지 않음. 다른 넥슨 이벤트는 일정으로 저장하지 않고 기기마다 받아서 '메이플 이벤트' 칸·캘린더(끝나는 날)에만 보여 준다 (`MapleService.others`, 캐시 `nx_events_cache`).
+- 메이플 게임 행의 자동 숙제 id `sym-<캐릭터 id>-<지역>`(심볼 일일, 예전의 캐릭터마다 한 줄 `sym-<캐릭터 id>`은 지역별로 나누며 없앰), 썬데이 메이플 일정 id `nx-evt-<공지 번호>`(그날 종일 게임 일정) — id가 정해져 있어 여러 기기에서 겹치지 않음. 다른 넥슨 이벤트는 일정으로 저장하지 않고 기기마다 받아서 '메이플 이벤트' 칸·캘린더(끝나는 날)에만 보여 준다 (`MapleService.others`, 캐시 `nx_events_cache`).
 
 ### 그 밖의 공유 자원
 
@@ -88,6 +90,12 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
   - 설정은 7묶음(`SettingsScreen(group:)`: view·noti·ai·voice·game·pc·backup), 비서는 세그먼트(`AiScreen(initialTab:)`), PC 1180px 이상은 오늘 탭 오른쪽에 이번 주 + 비서 대화.
 
 - 메이플 통계: 셈은 `lib/data/maple_stats.dart`(캐릭터별 합계는 `Game.weekIncome`과 같아야 함), 화면 `lib/screens/maple_stats_screen.dart`, 주간 막대 `lib/widgets/crystal_trend.dart`(캐릭터 색 다섯은 색약 구분 검사를 통과한 순서라 바꾸지 말 것).
+- **메이플 숙제 표** (2026-12-30 시안과 똑같이): 규칙 `lib/maple/chore_rows.dart`(묶음·등급·새로 들어온 것·14일 기록), 화면 `lib/screens/chore_table.dart`(크기·글자는 `mapleText`, 선 아이콘 `lib/ui/line_icon.dart`), 자료 `MapleService.prepareChores`(처음 한 번만 캐릭터마다 14일치를 천천히 부름, 받은 자료·시각·기록은 이 기기에만 `nx_scheduler_last`·`nx_scheduler_history`). 남은 숙제를 세는 곳은 `g.chores`가 아니라 **`choreCells`**(표와 같은 칸, '꼭'만)를 쓴다.
+- **메이플 보스·스펙·일정 칸, 오늘·캘린더** (2026-12-30 시안과 똑같이): 화면 `maple_screen.dart`(네 칸과 PC 두 단) · `maple_boss.dart` · `maple_spec.dart` · `maple_book.dart`(강화 장부) · `maple_day.dart` · `widgets/quest_board.dart`(오늘의 메이플 판), 부품 `lib/ui/maple_kit.dart`. 규칙은 화면과 떼어 `lib/maple/`에 둔다: `boss_cuts.dart` `spec_up.dart` `upgrade_log.dart` `event_groups.dart` `season.dart` `meso_text.dart`.
+  - **손으로 바꾸는 표**: 보스 컷(`boss_cuts.dart`, 유저 글 이름과 날짜도 같이), 챌린저스 시즌 날짜(`season.dart`), 스타포스·재설정 비용(`upgrade_log.dart`). 유저 글이나 어림값은 화면에 꼭 그렇게 적는다.
+  - `MapleExtra`(`maple_extra.dart`)가 더 받는 것: 내 강화 기록(30일, 받은 날은 다시 안 받음), 연무장 리플레이 딜, 같은 직업 표본(하루 60명, 앱을 켠 날에만). **이 기기에만** 저장하고 동기화하지 않는다. 표본에는 닉네임·ocid를 저장하지 않고 30일이 지나면 지운다. 하루 600번을 넘으면 멈춘다(개발 단계 키 한도 1,000번, 나머지는 숙제 갱신 몫).
+  - 아이템 시세는 사이트를 열어 주고 돌아올 때 클립보드만 본다. 앱이 사이트를 읽지 않는다.
+  - 화면 테스트는 `test/maple_screens_test.dart`(단추 하나씩, 지어낸 자료 `test/maple_fixture.dart`), 규칙과 옛 자료는 `test/maple_rules_test.dart`.
 - 게임 스케줄러(`lib/maple/scheduler.dart`, `/scheduler/character-state`): API 키 계정의 캐릭터만 되고, 오늘은 `date`를 넣으면 400. 자동 체크는 이름(보스는 난이도까지)이 같을 때만, 체크를 풀지는 않는다. 실제 응답은 아직 못 봐서 필드는 공개 SDK 기준.
 - **이모지를 화면·알림 글에 넣지 않는다** (2026-12-24 사용자 요청, 필요하면 `Icons`). 예외: 동기화로 비교하는 일정 제목 `☀️ 썬데이 메이플`(바꾸면 옛 버전 기기와 서로 고쳐 씀).
 - 비서가 답하는 중 표시는 하나만: 대화는 말풍선 아래(`AiService.asking`·대기 노트), 나머지 작업은 비서 화면 위(`running`).

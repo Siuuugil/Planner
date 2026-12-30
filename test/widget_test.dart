@@ -4,6 +4,7 @@ import 'package:game_planner/data/app_store.dart';
 import 'package:game_planner/main.dart';
 import 'package:game_planner/models/game.dart';
 import 'package:game_planner/models/maple_character.dart';
+import 'package:game_planner/widgets/quest_board.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -64,17 +65,20 @@ void main() {
     final store = await AppStore.open();
     await tester.pumpWidget(MyPlannerApp(store: store));
 
-    expect(find.text('캘린더에서 보기'), findsOneWidget);
+    expect(find.text('캐릭터를 넣으면 여기에 나와요'), findsOneWidget, reason: '메이플 판');
     expect(find.textContaining('말하거나 적기'), findsOneWidget); // 아래 입력창
     await tester.tap(find.text('할 일').last);
     await tester.pumpAndSettle();
     expect(find.text('할 일이 없어요'), findsOneWidget);
     await tester.tap(find.text('메이플').last);
     await tester.pumpAndSettle();
-    expect(find.text('일일 숙제'), findsOneWidget);
+    expect(find.text('캐릭터부터 고를게요'), findsOneWidget);
+    await tester.tap(find.text('손으로 시작하기'));
+    await tester.pumpAndSettle();
+    expect(find.text('아직 숙제가 없어요.'), findsOneWidget);
     await tester.tap(find.text('보스'));
     await tester.pumpAndSettle();
-    expect(find.text('보스 선택하기'), findsOneWidget);
+    expect(find.text('보스 고르기'), findsOneWidget);
   });
 
   testWidgets('게임 숨기기: 메이플 탭과 게임 섹션이 사라짐', (tester) async {
@@ -86,12 +90,12 @@ void main() {
     ]));
     store.commit();
     await tester.pumpWidget(MyPlannerApp(store: store));
-    expect(find.text('오늘의 퀘스트'), findsOneWidget);
-    expect(find.text('메이플'), findsOneWidget);
+    expect(find.byType(QuestBoard), findsOneWidget);
+    expect(find.text('메이플'), findsWidgets);
 
     store.hideGames = true;
     await tester.pumpAndSettle();
-    expect(find.text('오늘의 퀘스트'), findsNothing);
+    expect(find.byType(QuestBoard), findsNothing);
     expect(find.text('메이플'), findsNothing);
     expect(store.hideGames, isTrue);
   });
@@ -139,13 +143,14 @@ void main() {
     await tester.pumpWidget(MyPlannerApp(store: store));
     await tester.tap(find.text('메이플').last);
     await tester.pumpAndSettle();
-    expect(find.text('스카니아 · 에오스'), findsOneWidget);
+    await tester.tap(find.text('스펙'));
+    await tester.pumpAndSettle();
     expect(find.text('첫째캐'), findsOneWidget);
     expect(find.text('둘째캐'), findsOneWidget);
     await tester.tap(find.text('둘째캐'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('성장'));
-    await tester.pumpAndSettle();
+    expect(find.textContaining('둘째캐의'), findsWidgets);
+    await tester.scrollUntilVisible(find.text('환산, 레벨, 심볼, 직접 적는 목표'), 200, scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
     expect(tester.takeException(), isNull);
   });
 }

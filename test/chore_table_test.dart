@@ -11,7 +11,7 @@ import 'package:game_planner/maple/maple_service.dart';
 import 'package:game_planner/maple/scheduler.dart';
 import 'package:game_planner/models/game.dart';
 import 'package:game_planner/models/maple_character.dart';
-import 'package:game_planner/screens/chore_table.dart';
+import 'package:game_planner/ui/maple_kit.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

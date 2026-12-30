@@ -95,6 +95,34 @@ class MapleSnapshot {
       );
 }
 
+/// 직접 적은 환산 점수 (하루 1개). 사이트에서 자동으로 가져오지 않는다 — 환산주스탯 약관 제15조
+class MapleScore {
+  const MapleScore({required this.date, this.score, this.hexa});
+
+  /// 'yyyy-MM-dd' (한국 시간 기준)
+  final String date;
+
+  /// 환산 / 헥사환산
+  final int? score;
+  final int? hexa;
+
+  /// 복사한 글이 점수 하나일 때만 숫자로 ('46,293'·'46293'). 다른 글이 섞이면 null
+  static int? parse(String? text) {
+    final t = text?.trim() ?? '';
+    if (!RegExp(r'^(\d{3,6}|\d{1,3},\d{3})$').hasMatch(t)) return null;
+    final n = int.parse(t.replaceAll(',', ''));
+    return n < 100 ? null : n;
+  }
+
+  Map<String, dynamic> toJson() => {'date': date, 'score': ?score, 'hexa': ?hexa};
+
+  factory MapleScore.fromJson(Map<String, dynamic> j) => MapleScore(
+        date: '${j['date'] ?? ''}',
+        score: (j['score'] as num?)?.toInt(),
+        hexa: (j['hexa'] as num?)?.toInt(),
+      );
+}
+
 /// 넥슨 Open API로 불러온 메이플스토리 캐릭터.
 class MapleCharacter {
   MapleCharacter({
@@ -113,9 +141,11 @@ class MapleCharacter {
     List<MapleSnapshot>? history,
     List<MapleSymbol>? symbols,
     List<GearItem>? gear,
+    List<MapleScore>? scores,
   })  : history = history ?? [],
         symbols = symbols ?? [],
-        gear = gear ?? [];
+        gear = gear ?? [],
+        scores = scores ?? [];
 
   final String id;
   String name;
@@ -140,6 +170,25 @@ class MapleCharacter {
 
   /// 장착 장비 요약 (장비창을 불러올 때 저장 → 다른 기기의 AI 코치도 씀)
   final List<GearItem> gear;
+
+  /// 날짜순 환산 기록 (직접 적은 것)
+  final List<MapleScore> scores;
+
+  /// 그날 환산을 적는다. 안 적은 쪽은 그날 적어 둔 값을 그대로 둔다
+  void putScore(String date, {int? score, int? hexa}) {
+    final old = scores.where((s) => s.date == date).firstOrNull;
+    scores
+      ..removeWhere((s) => s.date == date)
+      ..add(MapleScore(date: date, score: score ?? old?.score, hexa: hexa ?? old?.hexa))
+      ..sort((a, b) => a.date.compareTo(b.date));
+  }
+
+  /// 복사한 숫자가 환산보다 헥사환산에 가까운지 (마지막 기록 기준)
+  bool looksHexa(int n) {
+    final s = scores.lastOrNull;
+    if (s?.score == null || s?.hexa == null) return false;
+    return (n - s!.hexa!).abs() < (n - s.score!).abs();
+  }
 
   double get levelProgress => level + expRate / 100;
 
@@ -166,6 +215,7 @@ class MapleCharacter {
         'history': history.map((h) => h.toJson()).toList(),
         if (symbols.isNotEmpty) 'symbols': symbols.map((s) => s.toJson()).toList(),
         if (gear.isNotEmpty) 'gear': gear.map((g) => g.toJson()).toList(),
+        if (scores.isNotEmpty) 'scores': scores.map((s) => s.toJson()).toList(),
       };
 
   factory MapleCharacter.fromJson(Map<String, dynamic> j) => MapleCharacter(
@@ -186,6 +236,7 @@ class MapleCharacter {
             .toList(),
         symbols: [for (final s in (j['symbols'] as List? ?? [])) if (s is Map) MapleSymbol.fromJson(s.cast<String, dynamic>())],
         gear: [for (final g in (j['gear'] as List? ?? [])) if (g is Map) GearItem.fromJson(g.cast<String, dynamic>())],
+        scores: [for (final s in (j['scores'] as List? ?? [])) if (s is Map) MapleScore.fromJson(s.cast<String, dynamic>())],
       );
 }
 

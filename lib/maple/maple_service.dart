@@ -147,8 +147,10 @@ class MapleService extends ChangeNotifier {
       } catch (_) {
         fresh.symbols.addAll(cur.symbols);
       }
-      if (store.characterById(c.id) == null) return;
+      final latest = store.characterById(c.id);
+      if (latest == null) return;
       fresh.order = cur.order;
+      fresh.scores.addAll(latest.scores); // 갱신을 기다리는 사이 적은 환산도 남게 마지막에 이어받는다
       fresh.putSnapshot(MapleSnapshot(
         date: kstDate(DateTime.now()),
         level: fresh.level,

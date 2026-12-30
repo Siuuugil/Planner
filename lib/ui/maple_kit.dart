@@ -131,12 +131,14 @@ class SectionHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        // 한 줄에 다 안 들어가면 설명이 아랫줄로 내려간다
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
           children: [
-            Flexible(child: Text(title, style: mapleText(14, _w7, Ui.text))),
-            if (note != null)
-              Flexible(child: Text(note!, textAlign: TextAlign.right, style: mapleText(14, _w7, Ui.subtext))),
+            Text(title, style: mapleText(14, _w7, Ui.text)),
+            if (note != null) Text(note!, style: mapleText(14, _w7, Ui.subtext)),
             if (action != null)
               InkWell(
                 borderRadius: BorderRadius.circular(8),

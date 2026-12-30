@@ -42,10 +42,12 @@ class ScreenHeader extends StatelessWidget {
                     TextSpan(children: [
                       TextSpan(text: title),
                       if (emphasis != null) TextSpan(text: ' $emphasis', style: TextStyle(color: Ui.accent)),
-                      if (after != null)
+                      if (after != null) ...[
+                        const WidgetSpan(child: SizedBox(width: 7)),
                         TextSpan(
-                            text: ' $after',
-                            style: TextStyle(fontSize: 15, color: Ui.subtext, fontWeight: FontWeight.w600)),
+                            text: after,
+                            style: TextStyle(fontSize: 15, color: Ui.subtext, fontWeight: FontWeight.w600, letterSpacing: 0)),
+                      ],
                     ]),
                     style: Ui.title(28).copyWith(fontFeatures: Ui.tabular),
                   ),

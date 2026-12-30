@@ -847,12 +847,16 @@ class _SortRow extends StatelessWidget {
     final store = StoreScope.read(context), maple = MapleScope.of(context);
     final h = history;
     final n = r.contents.length;
-    final icons = r.bundle?.symbol != true
-        ? const <String>[]
-        : [
-            for (final p in r.bundle!.parts.where(r.contents.containsValue))
-              ?chars.expand((c) => c.symbols).where((s) => squashHas(s.region, p) && s.icon.isNotEmpty).firstOrNull?.icon,
-          ].take(4).toList();
+    // 아케인리버 주간은 같은 지역의 심볼 그림을 쓴다
+    final regions = r.bundle?.id == 'aw'
+        ? choreBundles.firstWhere((b) => b.id == 'ar').parts
+        : r.bundle?.symbol == true
+            ? r.bundle!.parts.where(r.contents.containsValue)
+            : const <String>[];
+    final icons = [
+      for (final p in regions)
+        ?chars.expand((c) => c.symbols).where((s) => squashHas(s.region, p) && s.icon.isNotEmpty).firstOrNull?.icon,
+    ].take(4).toList();
     final daily = r.period == ChorePeriod.daily;
     final why = r.maxed
         ? '심볼이 만렙이라 앱이 뺐어요'

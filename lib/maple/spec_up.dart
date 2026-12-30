@@ -287,7 +287,8 @@ void _estimate(List<SpecUp> ups, List<Peer> all) {
   final s2 = sse / (list.length - k);
   for (final (i, u) in ups.indexed) {
     final m = beta[i + 3], se = math.sqrt(math.max(0, s2 * a[i + 3][k + i + 3]));
-    if (m - se < 0.005) continue;
+    // 갈리지 않거나, 너무 넓어서 말이 안 되는 범위면 숫자를 안 보여 준다
+    if (m - se < 0.005 || math.exp(m + se) - math.exp(m - se) > 0.2) continue;
     u
       ..low = math.exp(m - se) - 1
       ..high = math.exp(m + se) - 1;

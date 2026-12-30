@@ -23,7 +23,11 @@ Map<String, dynamic> parseCliOutput(String stdout) {
   }
   final structured = outer['structured_output'];
   if (structured is Map<String, dynamic>) return structured;
-  final text = '${outer['result'] ?? ''}';
+  return parseAnswerJson('${outer['result'] ?? ''}');
+}
+
+/// 답 글에서 첫 '{'~마지막 '}'를 JSON 객체로 읽는다
+Map<String, dynamic> parseAnswerJson(String text) {
   final a = text.indexOf('{'), b = text.lastIndexOf('}');
   if (a < 0 || b <= a) throw ClaudeCliException('AI 답에 JSON이 없어요: ${_short(text)}');
   try {

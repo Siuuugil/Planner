@@ -85,7 +85,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _sendText(text);
   }
 
-  /// PC: 바로 Claude에게 묻는다. 폰·웹: 요청을 동기화로 보내고 PC 앱이 답한다.
+  /// PC: 바로 Claude에게 묻는다. 폰·웹: 요청을 동기화로 보내고 PC 앱이 (꺼져 있으면 서버가) 답한다.
   Future<void> _sendText(String text) async {
     final ai = AiScope.of(context);
     if (ai == null) return;
@@ -132,9 +132,9 @@ class _ChatScreenState extends State<ChatScreen> {
     final waiting = asking != null
         ? '답하는 중… (보통 10~30초)'
         : open.any((c) => c.status == 'working')
-            ? 'PC가 답하는 중… (보통 10~30초)'
+            ? '${open.any((c) => c.by != null && c.by == ai?.deviceId) ? '' : 'PC가 '}답하는 중… (보통 10~30초)'
             : open.isNotEmpty
-                ? 'PC 앱이 받기를 기다리는 중…'
+                ? (open.any((c) => ai?.willRelay(c) ?? false) ? 'PC가 켜져 있는지 보는 중…' : 'PC 앱이 받기를 기다리는 중…')
                 : null;
 
     final actions = <Widget>[

@@ -59,6 +59,7 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
 ## AI · 음성 구조
 
 - AI는 **PC 앱에서만** 사용자 PC의 Claude Code CLI로 실행 (`lib/ai/claude_cli*.dart`, API 키 없음). 폰·웹은 위 `pending` 중계로 PC에게 묻는다.
+- **PC가 꺼져 있을 때**: 폰·웹이 `relayWait`(10초) 기다려도 아무 PC도 안 잡으면 스스로 `working`으로 잡고 Supabase 함수 `claude-relay`(`supabase/functions/`)로 Claude API에 묻는다 (`AiService.relay`, 요금이 듦). 비밀값 `ANTHROPIC_API_KEY`·`OWNER_USER_ID`는 Supabase Edge Function Secrets에만 있고, 하나라도 없거나 주인 계정이 아니면 `{off:true}` → 앱은 예전처럼 PC를 기다린다. 이 레포는 공개라 **주인 확인을 빼지 말 것** (다른 가입자가 요금을 쓰게 된다). 대화만 되고, 오늘 계획·리포트·코치·자동 실행은 아직 PC에서만.
 - 음성: 폰·웹 음성 인식(`speech_to_text`) + 읽기(`flutter_tts`), PC의 '내 목소리'는 `voice_server/`.
 - 🎤 말로 바로 추가는 AI 없이 `lib/ai/quick_parse.dart` `parseQuickKorean`(오늘·내일·요일·N월 N일·오전/오후 N시 반, "까지"=할 일) → `lib/screens/voice_add.dart`.
 - 주간 정산 `weeklySettlement`(`lib/notify/reminders.dart`): 폰 알림 + PC `Autopilot.settle`이 `event`로.

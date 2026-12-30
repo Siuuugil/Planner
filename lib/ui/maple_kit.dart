@@ -5,6 +5,7 @@ import '../data/capture.dart' show captureMessenger;
 import '../models/game.dart' show bossIconOf, splitBossName;
 import '../models/maple_character.dart';
 import '../widgets/game_widgets.dart' show weekdayNames;
+import '../widgets/maple_widgets.dart' show NexonImage;
 import 'kit.dart';
 import 'line_icon.dart';
 
@@ -103,6 +104,7 @@ String receivedLabel(DateTime at, DateTime now) {
   };
 }
 
+/// 캐릭터 표시: 내 캐릭터 그림. 그림이 없거나 못 받으면 이름 글자
 class CharMark extends StatelessWidget {
   const CharMark(this.col, {super.key, this.size = 30, this.radius = 10, this.font = 14});
 
@@ -110,13 +112,17 @@ class CharMark extends StatelessWidget {
   final double size, radius, font;
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: col.color, borderRadius: BorderRadius.circular(radius)),
-        child: Text(col.mark, style: mapleText(font, _w8, _onGold)),
-      );
+  Widget build(BuildContext context) {
+    final letter = Center(child: Text(col.mark, style: mapleText(font, _w8, _onGold)));
+    final image = col.char?.image ?? '';
+    return Container(
+      width: size,
+      height: size,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: col.color, borderRadius: BorderRadius.circular(radius)),
+      child: image.isEmpty ? letter : NexonImage(image, size: size, zoom: 3, fallback: letter),
+    );
+  }
 }
 
 /// 카드 바깥 위 제목 (왼쪽 굵게, 오른쪽 설명이나 단추)

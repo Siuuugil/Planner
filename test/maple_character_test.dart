@@ -15,6 +15,8 @@ import 'package:game_planner/models/maple_character.dart';
 import 'package:game_planner/screens/boss_picker_screen.dart';
 import 'package:game_planner/screens/maple_stats_screen.dart';
 import 'package:game_planner/ui/kit.dart';
+import 'package:game_planner/ui/maple_kit.dart';
+import 'package:game_planner/widgets/maple_widgets.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -227,6 +229,21 @@ void main() {
     await tester.pumpAndSettle();
     expect([for (final c in store.characters) c.id], ['a', 'c']);
     expect(find.text('둘째캐'), findsNothing);
+  });
+
+  testWidgets('캐릭터 표시: 내 캐릭터 그림, 없거나 못 받으면 이름 글자', (tester) async {
+    MapleCharacter c(String image) => MapleCharacter(id: 'a', name: '단풍이', ocid: 'o', image: image);
+    Future<void> show(String image) =>
+        tester.pumpWidget(MaterialApp(home: Center(child: CharMark(charCols([c(image)]).single))));
+
+    await show('');
+    expect(find.byType(NexonImage), findsNothing);
+    expect(find.text('단'), findsOneWidget);
+
+    await show('https://open.api.nexon.com/x.png');
+    expect(tester.widget<NexonImage>(find.byType(NexonImage)).url, 'https://open.api.nexon.com/x.png');
+    await tester.pumpAndSettle(); // 시험에서는 그림을 못 받는다
+    expect(find.text('단'), findsOneWidget);
   });
 
   testWidgets('보스 선택: 등록한 캐릭터만 나오고, 거기서 지울 수 있고, 없는 캐릭터의 보스를 정리한다', (tester) async {

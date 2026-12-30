@@ -18,13 +18,16 @@ String koreanNumber(num v) {
 
 /// 넥슨 서버의 캐릭터·아이템 이미지 (도트 느낌 그대로 확대)
 class NexonImage extends StatelessWidget {
-  const NexonImage(this.url, {super.key, this.size = 64, this.zoom = 1});
+  const NexonImage(this.url, {super.key, this.size = 64, this.zoom = 1, this.fallback});
 
   final String url;
   final double size;
 
   /// 캐릭터 그림(300×300)은 캐릭터가 작게 서 있어서 그 자리를 키워 보여 줄 때
   final double zoom;
+
+  /// 받는 동안과 못 받았을 때 대신 보일 것 (작은 칸이라 그림도 부드럽게 줄인다)
+  final Widget? fallback;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -35,13 +38,15 @@ class NexonImage extends StatelessWidget {
             : Image.network(
                 url,
                 fit: BoxFit.contain,
-                filterQuality: FilterQuality.none,
-                frameBuilder: (_, child, _, _) => zoom == 1
+                filterQuality: fallback == null ? FilterQuality.none : FilterQuality.medium,
+                frameBuilder: (_, child, frame, _) => frame == null && fallback != null
+                    ? fallback!
+                    : zoom == 1
                     ? child
                     : Transform.scale(scale: zoom, alignment: const Alignment(0, 0.15), child: child),
                 webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
                 errorBuilder: (_, _, _) =>
-                    Center(child: Icon(Icons.person_outline, size: 28, color: Ui.subtext)),
+                    fallback ?? Center(child: Icon(Icons.person_outline, size: 28, color: Ui.subtext)),
               ),
       );
 }

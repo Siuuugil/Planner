@@ -20,7 +20,7 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
 | kind | 누가 씀 | 내용 |
 |---|---|---|
 | `schedule` `game` `task` `maple` `mark` `ai` | MyPlanner | 앱 데이터 (모델별 `toJson()`) |
-| `inbox` | MyPlanner가 쓰고, 목록으로 **보여주기만** | 📥 수집: `data = { text, source: 'planner', at: <ISO> }`. PC 마을이 디스코드 DM(할 일로 / 마을 서재로 / 버리기)으로 처리한 뒤 `deleted: true` + 새 `updated_at` (앱은 이걸 '처리됨'으로 표시). 앱은 inbox 행을 수정·삭제하지 않는다 |
+| `inbox` | MyPlanner가 쓰고, 수집함 화면에서 **할 일로·버리기** | 📥 수집: `data = { text, source: 'planner', at: <ISO> }`. PC 마을이 디스코드 DM(할 일로 / 마을 서재로 / 버리기)으로 처리한 뒤 `deleted: true` + 새 `updated_at` (앱은 이걸 '처리됨'으로 표시). 앱에서 정리할 때(`AppStore.resolveCapture`)도 똑같이 `deleted: true`로 올린다 |
 | `ask` | MyPlanner가 쓰고, 답을 **보여주기만** | 🏘 마을에 묻기: `data = { to, toName?, text, source: 'planner', at }` (`AppStore.addAsk`, `to` 빈 값 = 교황). PC 마을이 같은 행에 `status`·`answer`·`answeredAt`·`error`를 채운다. `applyRemote` → `_applyAsk`로 `asks`(최근 `maxAsks` 30개)에. id `ask:directory:<마을 id>`는 PC 마을이 올리는 주민 목록 → `villageDirectory`. 앱은 ask 행을 수정·삭제하지 않는다, `_known`에도 안 넣음. 화면 `lib/screens/village_ask_screen.dart`(비서 "마을" 칸, 추가 시트 "🏘 마을에 묻기") |
 | `event` | PC 마을이 처리, MyPlanner도 **쓰기만** | 폰 푸시 + 디스코드 DM 알림 `{ title, body, url, source: 'planner', at }`. PC 마을이 보내고 `deleted: true`. 앱은 `AppStore.addEvent`로 아침 브리핑·주간 리포트·(선택) 폰 질문 답 알림을 보냄. 앱의 `applyRemote`는 event를 무시 |
 
@@ -72,7 +72,7 @@ Supabase 프로젝트 `game-planner`(서울)의 `public.items` 테이블 하나�
 - `AppStore`: 로컬 상태(SharedPreferences JSON). `commit()` → `_diff()`가 바뀐 레코드를 `pending`에 쌓음.
 - `SyncService`: 로그인·앱 복귀·로컬 변경 시 전체 받아 `applyRemote` → `pending` 업로드(upsert). Realtime으로 즉시 반영.
 - `AppStore.addCapture(text)`: `inbox` 행을 `pending`에 넣고 `captures`(최근 수집 목록)에도 추가. `_known`에는 안 넣어서 `_diff`가 삭제로 오해하지 않음.
-- 서버의 `inbox` 행은 `applyRemote` → `_applyCapture`로 `captures`에 반영 (`deleted` = PC 마을이 처리함). 최근 `AppStore.maxCaptures`(50)개만 로컬 저장, 화면은 `lib/screens/capture_screen.dart`.
+- 서버의 `inbox` 행은 `applyRemote` → `_applyCapture`로 `captures`에 반영 (`deleted` = 마을이나 앱에서 처리함). 최근 `AppStore.maxCaptures`(50)개만 로컬 저장, 화면은 `lib/screens/capture_screen.dart`.
 - Android 공유(`text/plain`) → `MainActivity.kt` → MethodChannel `myplanner/share` → `lib/data/capture.dart`의 `ShareIntake`.
 - 백업: `AppStore.exportData()`/`importData(replace:)` (되돌리면 `commit()`으로 평소처럼 동기화), 파일은 `lib/data/backup_file*.dart`(io/web/stub), PC 자동 백업 `문서\MyPlanner\backups`.
 

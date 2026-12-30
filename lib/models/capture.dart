@@ -1,4 +1,4 @@
-/// 📥 수집 한 건 (`inbox` 행). 앱은 보여주기만 하고, 처리는 PC 마을이 한다.
+/// 📥 수집 한 건 (`inbox` 행). 처리는 PC 마을(디스코드 DM)이나 앱의 수집함 화면에서 한다.
 class Capture {
   Capture({
     required this.id,
@@ -18,7 +18,7 @@ class Capture {
   /// 넣은 시각 (UTC)
   final DateTime at;
 
-  /// PC 마을이 처리함 (서버 행이 deleted)
+  /// 처리함 (서버 행이 deleted)
   final bool done;
 
   /// 서버 행의 updated_at (최신 우선 병합용)

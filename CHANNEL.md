@@ -44,7 +44,7 @@ PC 마을 llm-wiki (Next.js) ──┤──  Supabase 프로젝트 game-planner
 
 | kind | 방향 | 용도 | `data` 필드 | 처리 흐름 |
 |---|---|---|---|---|
-| `inbox` | 앱 → PC 마을 | 📥 수집: 떠오른 생각·링크를 던져 둠 | `text`, `source`, `at` (+ PC 마을이 붙이는 `announced`) | PC 마을이 가져가 디스코드 DM(할 일로 / 마을 서재로 / 버리기)으로 알림 → `announced: true`. 버튼을 누르면 `deleted: true`. 보낸 앱은 **수정·삭제하지 않는다** |
+| `inbox` | 앱 → PC 마을 | 📥 수집: 떠오른 생각·링크를 던져 둠 | `text`, `source`, `at` (+ PC 마을이 붙이는 `announced`) | PC 마을이 가져가 디스코드 DM(할 일로 / 마을 서재로 / 버리기)으로 알림 → `announced: true`. 버튼을 누르면 `deleted: true`. 마이플래너 수집함 화면도 같은 방식으로 정리한다(할 일로·버리기 → `deleted: true`). 그 밖의 앱은 **수정·삭제하지 않는다** |
 | `event` | 앱 → PC 마을 | 폰 푸시 + 디스코드 DM 알림 | `title`, `body`, `url`, `source`, `at` | PC 마을이 보내고 `deleted: true` |
 | `ask` | 앱·도구 → PC 마을 | PC 마을 주민에게 묻기 | `text`, `to`(주민 id, 비우면 교황), `source`, `at` (+ 앱이 보여 줄 `toName`) → PC 마을이 `status`(`working`→`answered`/`failed`), `answer`, `answeredAt`, `error` | 그 주민이 사는 PC가 답을 같은 행에 채우고 알림. 보낸 앱은 **수정·삭제하지 않는다**. 마이플래너는 비서 "마을" 칸에서 쓰고 답을 보여 준다. 특별한 행 `ask:directory:<마을 id>` `{status:'directory', residents:[{id,name,role,village,leader?}]}` = PC 마을이 올리는 고를 주민 목록 (묻기 아님) |
 

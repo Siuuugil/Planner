@@ -231,6 +231,38 @@ void main() {
     expect((await open()).recentCaptures.single.done, isTrue);
   });
 
+  test('📥 수집을 앱에서 정리: 할 일로 옮기거나 버리고, 처리 표시를 올린다', () async {
+    final store = await open();
+    SyncRow inbox(String id, String text) => SyncRow(
+          id: id,
+          kind: 'inbox',
+          data: {'text': text, 'source': 'planner', 'at': now.toIso8601String(), 'announced': true},
+          deleted: false,
+          updatedAt: now.subtract(const Duration(days: 1)),
+        );
+    store.applyRemote([inbox('a', '글 읽기\nhttps://example.com'), inbox('b', '지난 생각')]);
+    var pushes = 0;
+    store.onLocalChange = () => pushes++;
+
+    expect(store.resolveCapture('a', toTask: true), isTrue);
+    expect((store.tasks.single.title, store.tasks.single.memo), ('글 읽기', '글 읽기\nhttps://example.com'));
+    expect(store.pending['a']!.deleted, isTrue);
+    expect(store.pending['a']!.data!['text'], '글 읽기\nhttps://example.com');
+    expect(store.pending[store.tasks.single.id]!.kind, 'task');
+    expect(pushes, 1);
+
+    expect(store.resolveCapture('b', toTask: false), isTrue);
+    expect(store.pending['b']!.deleted, isTrue);
+    expect(store.tasks, hasLength(1));
+    expect(pushes, 2);
+
+    // 두 번 눌러도 할 일이 또 생기지 않는다
+    expect(store.resolveCapture('a', toTask: true), isFalse);
+    expect(store.resolveCapture('없음', toTask: true), isFalse);
+    expect(store.tasks, hasLength(1));
+    expect((await open()).recentCaptures.every((c) => c.done), isTrue);
+  });
+
   test('🏘 마을에 묻기: ask 행으로 올리고, 마을이 채운 답·주민 목록을 받는다 (앱은 고치거나 지우지 않음)', () async {
     final store = await open();
     expect(store.addAsk('  '), isNull);

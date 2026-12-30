@@ -544,7 +544,7 @@ class AppStore extends ChangeNotifier {
   bool isCaptureUploading(Capture c) => pending.containsKey(c.id);
 
   /// 📥 수집: 떠오른 생각·공유받은 링크를 `inbox` 행으로 올린다.
-  /// 처리는 PC 마을이 하고, 앱은 최근 수집 목록([captures])으로 상태만 보여준다.
+  /// 처리는 PC 마을(디스코드 DM)이나 이 앱([resolveCapture])에서 한다.
   /// 비어 있으면 null.
   /// 🔔 PC 마을 알림 허브로 알림 한 건 보내기 (`event` 행). PC 마을이 휴대폰 푸시 + 디스코드 DM으로 보내고 지운다.
   /// 앱은 쓰기만 한다 (`_known`에 안 넣어서 `_diff`가 삭제로 오해하지 않음, applyRemote 는 event 를 무시).
@@ -570,6 +570,30 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
     onLocalChange?.call();
     return row;
+  }
+
+  /// 수집 한 건을 앱에서 정리한다: [toTask]면 할 일로 옮기고, 아니면 버린다. 이미 정리됐으면 false.
+  bool resolveCapture(String id, {required bool toTask}) {
+    final c = captures[id];
+    if (c == null || c.done) return false;
+    final now = _clock().toUtc();
+    // announced: 마을이 정리된 것을 다시 묻지 않게
+    pending[id] = SyncRow(
+      id: id,
+      kind: 'inbox',
+      data: {'text': c.text, 'source': c.source, 'at': c.at.toIso8601String(), 'announced': true},
+      deleted: true,
+      updatedAt: now,
+    );
+    captures[id] = Capture(id: id, text: c.text, source: c.source, at: c.at, done: true, updatedAt: now);
+    if (toTask) {
+      final line = c.text.split('\n').first;
+      final title = line.characters.take(80).toString();
+      tasks.add(Task(id: newId(), title: title, category: TaskCategory.etc, memo: title == c.text ? '' : c.text));
+    }
+    commit();
+    if (!toTask) onLocalChange?.call(); // 할 일이 안 바뀌면 commit이 올리기를 부르지 않는다
+    return true;
   }
 
   SyncRow? addCapture(String text, {String source = 'planner'}) {

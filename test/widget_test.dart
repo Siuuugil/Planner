@@ -96,7 +96,7 @@ void main() {
     expect(store.hideGames, isTrue);
   });
 
-  testWidgets('📥 수집함: 넣으면 최근 수집에 대기 상태로 보인다', (tester) async {
+  testWidgets('📥 수집함: 넣으면 최근 수집에 보이고, 할 일로 옮길 수 있다', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await initializeDateFormatting('ko_KR');
     final store = await AppStore.open();
@@ -118,7 +118,13 @@ void main() {
     store.markPushed(store.pending.values.toList());
     store.notifyListeners();
     await tester.pump();
-    expect(find.textContaining('PC 마을 대기'), findsOneWidget);
+    expect(find.textContaining('정리 전'), findsOneWidget);
+
+    await tester.tap(find.text('할 일로'));
+    await tester.pump();
+    expect(store.tasks.single.title, '회의록 정리 https://example.com');
+    expect(find.textContaining('처리됨'), findsWidgets);
+    expect(find.text('할 일로'), findsNothing);
     await tester.pumpAndSettle();
   });
 

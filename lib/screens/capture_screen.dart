@@ -7,7 +7,7 @@ import '../data/sync_service.dart';
 import '../models/capture.dart';
 import '../ui/kit.dart';
 
-/// 📥 수집함: 한 줄 넣기 + 최근 수집과 PC 마을 처리 상태
+/// 📥 수집함: 한 줄 넣기 + 최근 수집 정리(할 일로·버리기)
 class CaptureScreen extends StatefulWidget {
   const CaptureScreen({super.key});
 
@@ -46,7 +46,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
             title: '넣기',
             icon: Icons.move_to_inbox_outlined,
             accent: Ui.accent,
-            subtitle: '생각·링크를 적어 두면 PC 마을이 디스코드로 물어보고 정리해요. 다른 앱에서 공유 → 마이플래너도 돼요.',
+            subtitle: '생각·링크를 적어 두고, 아래에서 할 일로 옮기거나 버려요. 다른 앱에서 공유 → 마이플래너도 돼요.',
             padding: const EdgeInsets.fromLTRB(16, 4, 12, 14),
             child: Row(
               children: [
@@ -91,13 +91,19 @@ class _CaptureRow extends StatelessWidget {
   final Capture c;
   final bool uploading;
 
+  void _resolve(BuildContext context, {required bool toTask}) {
+    if (!StoreScope.read(context).resolveCapture(c.id, toTask: toTask)) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(toTask ? '할 일로 옮겼어요' : '버렸어요'), duration: const Duration(seconds: 2)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final (label, color) = c.done
         ? ('처리됨 ✓', Ui.green)
         : uploading
             ? ('올리는 중…', Ui.subtext)
-            : ('PC 마을 대기', Ui.accent);
+            : ('정리 전', Ui.accent);
     final when = DateFormat('M/d HH:mm').format(c.at.toLocal());
     final from = c.source.isEmpty || c.source == 'planner' ? '' : ' · ${c.source}';
     return InkWell(
@@ -122,6 +128,13 @@ class _CaptureRow extends StatelessWidget {
                 ]),
                 style: TextStyle(fontSize: 12, color: Ui.subtext),
               ),
+              if (!c.done)
+                Row(
+                  children: [
+                    TextButton(onPressed: () => _resolve(context, toTask: true), child: const Text('할 일로')),
+                    TextButton(onPressed: () => _resolve(context, toTask: false), child: const Text('버리기')),
+                  ],
+                ),
             ],
           ),
         ),

@@ -190,6 +190,15 @@ class MapleCharacter {
     return (n - s!.hexa!).abs() < (n - s.score!).abs();
   }
 
+  /// 장비 그림을 모르는 옛 버전이 저장한 행이면 [mine]의 그림을 이어받는다 (같은 칸, 같은 아이템)
+  void inheritGear(MapleCharacter mine) {
+    final old = {for (final g in mine.gear) (g.slot, g.name): g};
+    for (final (i, g) in gear.indexed) {
+      final o = old[(g.slot, g.name)];
+      if (g.icon.isEmpty && o != null && o.icon.isNotEmpty) gear[i] = g.withIcon(o.icon, o.level);
+    }
+  }
+
   double get levelProgress => level + expRate / 100;
 
   /// 같은 날짜 기록은 덮어쓰고 날짜순 유지.
@@ -242,13 +251,22 @@ class MapleCharacter {
 
 /// 장비 한 칸 요약 (스타포스·잠재 등급만)
 class GearItem {
-  const GearItem({required this.slot, required this.name, this.star = 0, this.grade, this.addGrade});
+  const GearItem({required this.slot, required this.name, this.star = 0, this.grade, this.addGrade, this.icon = '', this.level = 0});
 
   final String slot;
   final String name;
   final int star;
   final String? grade;
   final String? addGrade;
+
+  /// 넥슨 서버의 아이템 그림 주소
+  final String icon;
+
+  /// 착용 레벨 (강화 비용 어림에 쓴다. 모르면 0)
+  final int level;
+
+  GearItem withIcon(String icon, int level) =>
+      GearItem(slot: slot, name: name, star: star, grade: grade, addGrade: addGrade, icon: icon, level: level);
 
   factory GearItem.fromNexon(Map<String, dynamic> i) => GearItem(
         slot: '${i['item_equipment_slot'] ?? ''}',
@@ -258,6 +276,8 @@ class GearItem {
         addGrade: (i['additional_potential_option_grade'] as String?)?.trim().isEmpty == true
             ? null
             : i['additional_potential_option_grade'] as String?,
+        icon: '${i['item_icon'] ?? ''}',
+        level: ((i['item_base_option'] as Map?)?['base_equipment_level'] as num?)?.toInt() ?? 0,
       );
 
   Map<String, dynamic> toJson() => {
@@ -266,6 +286,8 @@ class GearItem {
         if (star > 0) 'star': star,
         'grade': ?grade,
         'addGrade': ?addGrade,
+        if (icon.isNotEmpty) 'icon': icon,
+        if (level > 0) 'lv': level,
       };
 
   factory GearItem.fromJson(Map<String, dynamic> j) => GearItem(
@@ -274,6 +296,8 @@ class GearItem {
         star: (j['star'] as num? ?? 0).toInt(),
         grade: j['grade'] as String?,
         addGrade: j['addGrade'] as String?,
+        icon: '${j['icon'] ?? ''}',
+        level: (j['lv'] as num? ?? 0).toInt(),
       );
 }
 

@@ -20,7 +20,7 @@ typedef NexonProxy = Future<(int, String)> Function(String path, Map<String, Str
 /// 넥슨 Open API (메이플스토리) 최소 클라이언트.
 /// https://openapi.nexon.com — 헤더 `x-nxopen-api-key`
 class NexonApi {
-  NexonApi(this.apiKey, {http.Client? client, this.proxy}) : _client = client ?? http.Client();
+  NexonApi(this.apiKey, {http.Client? client, this.proxy, this.onCall}) : _client = client ?? http.Client();
 
   static const _base = 'https://open.api.nexon.com/maplestory/v1';
   final String apiKey;
@@ -29,9 +29,13 @@ class NexonApi {
   /// 있으면 넥슨 대신 중계 서버로 보낸다 (웹)
   final NexonProxy? proxy;
 
+  /// 부를 때마다 (하루 호출 수 세기)
+  final void Function()? onCall;
+
   Future<Map<String, dynamic>> _get(String path, Map<String, String> query) async {
     final int status;
     final String body;
+    onCall?.call();
     try {
       if (proxy != null) {
         (status, body) = await proxy!('/maplestory/v1$path', query, apiKey);
@@ -104,6 +108,32 @@ class NexonApi {
 
   /// 진행 중인 이벤트 공지 {event_notice: [{title, url, notice_id, date_event_start, date_event_end}]}
   Future<Map<String, dynamic>> noticeEvents() => _get('/notice-event', {});
+
+  // ── 내 강화 기록 (이 키의 계정만, 하루씩, 최근 2년) ──
+
+  Future<Map<String, dynamic>> _history(String kind, String date, String? cursor) =>
+      _get('/history/$kind', {'count': '1000', if (cursor == null) 'date': date else 'cursor': cursor});
+
+  /// {starforce_history: [...], next_cursor}
+  Future<Map<String, dynamic>> starforceHistory(String date, {String? cursor}) => _history('starforce', date, cursor);
+
+  /// {potential_history: [...], next_cursor}
+  Future<Map<String, dynamic>> potentialHistory(String date, {String? cursor}) => _history('potential', date, cursor);
+
+  /// {cube_history: [...], next_cursor}
+  Future<Map<String, dynamic>> cubeHistory(String date, {String? cursor}) => _history('cube', date, cursor);
+
+  // ── 연무장 (게임에서 리플레이를 등록한 캐릭터만) ──
+
+  /// {replay_list: [{replay_id, register_date}]}
+  Future<Map<String, dynamic>> replayIds(String ocid) => _get('/battle-practice/replay-id', {'ocid': ocid});
+
+  /// {total_damage, total_play_time(ms)}
+  Future<Map<String, dynamic>> replayResult(String replayId) => _get('/battle-practice/result', {'replay_id': replayId});
+
+  /// 종합 랭킹 한 쪽(200명, 레벨 높은 순). [job]은 '마법사-비숍' 꼴
+  Future<Map<String, dynamic>> ranking(String date, {required String job, int page = 1}) =>
+      _get('/ranking/overall', {'date': date, 'class': job, 'page': '$page'});
 
   /// final_stat 목록에서 '전투력'
   static int? combatPower(Map<String, dynamic> stat) {

@@ -8,7 +8,10 @@ import '../data/app_store.dart';
 import '../models/game.dart';
 import '../models/maple_character.dart';
 import '../models/schedule.dart';
+import 'boss_cuts.dart';
 import 'chore_rows.dart';
+import 'event_groups.dart' show mergeEvents;
+import 'maple_extra.dart';
 import 'nexon_api.dart';
 import 'scheduler.dart';
 
@@ -33,7 +36,11 @@ class MapleService extends ChangeNotifier {
       }
     } catch (_) {}
     _loadSchedulerCache();
+    extra = MapleExtra(_prefs, api: _api, clock: _clock, changed: notifyListeners);
   }
+
+  /// 강화 기록 · 연무장 딜 · 같은 직업 표본 (이 기기에만)
+  late final MapleExtra extra;
 
   static const _prefKey = 'nexon_api_key';
 
@@ -58,6 +65,7 @@ class MapleService extends ChangeNotifier {
       MapleService(store, await SharedPreferences.getInstance(), proxy: proxy);
 
   void setKey(String k) {
+    if (k.trim() != _key) extra.clearAccount();
     _key = k.trim();
     _prefs.setString(_prefKey, _key);
     notifyListeners();
@@ -65,7 +73,7 @@ class MapleService extends ChangeNotifier {
 
   NexonApi _api() {
     if (!hasKey) throw NexonApiException('설정에서 넥슨 Open API 키를 먼저 입력해 주세요.');
-    return NexonApi(_key, proxy: proxy?.call());
+    return NexonApi(_key, proxy: proxy?.call(), onCall: extra.countCall);
   }
 
   /// 한국 시간 기준 날짜 'yyyy-MM-dd'
@@ -508,15 +516,41 @@ class MapleService extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ── 캘린더에 넣을 것 (이 기기 설정) ──
+
+  bool _flag(String key) => _prefs.getBool(key) ?? true;
+  void _setFlag(String key, bool v) {
+    _prefs.setBool(key, v);
+    notifyListeners();
+    store.commit(); // 알림도 다시 예약하게
+  }
+
+  /// 파티 시간
+  bool get calendarParty => _flag('cal_party');
+  set calendarParty(bool v) => _setFlag('cal_party', v);
+
+  /// 챙기는 이벤트가 끝나는 날
+  bool get calendarEnds => _flag('cal_ends');
+  set calendarEnds(bool v) => _setFlag('cal_ends', v);
+
+  /// 챙기는 것만 · 메이플 전부 · 메이플 숨김
+  CalendarMaple get calendarMode =>
+      CalendarMaple.values.asNameMap()[_prefs.getString('cal_maple') ?? ''] ?? CalendarMaple.mine;
+  set calendarMode(CalendarMaple v) {
+    _prefs.setString('cal_maple', v.name);
+    notifyListeners();
+  }
+
   /// 공지를 불러온다 (썬데이 메이플은 그날 일정으로, 나머지는 보여 주기만). 금~일은 1시간, 그 밖엔 6시간 캐시
   Future<List<NexonEvent>> loadEvents({bool force = false}) async {
     final now = DateTime.now();
     final ttl = now.weekday >= DateTime.friday ? const Duration(hours: 1) : const Duration(hours: 6);
     if (!force && _eventsAt != null && now.difference(_eventsAt!) < ttl) return events;
     final j = await _api().noticeEvents();
-    events = [
+    // 넥슨은 최신 20개만 준다. 전에 본 것은 끝나는 날까지 앱이 들고 있는다
+    events = mergeEvents([
       for (final e in (j['event_notice'] as List? ?? [])) if (e is Map) NexonEvent.fromJson(e.cast<String, dynamic>()),
-    ]..sort((a, b) => (a.end ?? DateTime(2100)).compareTo(b.end ?? DateTime(2100)));
+    ], events, now);
     _eventsAt = now;
     _prefs.setString('nx_events_cache', jsonEncode(events.map((e) => e.toJson()).toList()));
     cleanupEventSchedules();
@@ -584,7 +618,21 @@ class MapleService extends ChangeNotifier {
         await refresh(c);
       } catch (_) {}
     }
+    await collectPeers();
   }
+
+  /// 같은 직업 표본을 오늘 몫만큼 (앱을 켤 때). 다음 벽에 맞춰 목표 구간을 정한다
+  Future<void> collectPeers({String? firstId}) async {
+    if (!hasKey) return;
+    await extra.collectPeers(List.of(store.characters), firstId: firstId, cutOf: (c) => wallOf(c)?.cut?.low);
+  }
+
+  /// 캐릭터의 다음 벽
+  Wall? wallOf(MapleCharacter c) => currentWall(
+        power: c.combatPower ?? 0,
+        score: c.scores.lastWhere((s) => s.score != null, orElse: () => const MapleScore(date: '')).score,
+        chosen: store.findMapleGame()?.walls[c.id],
+      );
 
   /// 지난 [days]일 기록 불러오기 (하루당 API 2회). 이미 있는 날짜는 건너뜀.
   Future<int> backfill(MapleCharacter c, {int days = 14, void Function(int done, int total)? onProgress}) async {
@@ -649,6 +697,9 @@ class MapleService extends ChangeNotifier {
     return s;
   }
 }
+
+/// 캘린더에 메이플을 얼마나 보일지
+enum CalendarMaple { mine, all, off }
 
 typedef AccountCharacter = ({String ocid, String name, String world, String job, int level});
 

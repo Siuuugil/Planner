@@ -1,5 +1,6 @@
 import '../data/app_store.dart';
 import '../maple/chore_rows.dart';
+import '../maple/season.dart';
 import '../models/game.dart';
 import '../models/repeat.dart';
 import '../widgets/maple_widgets.dart' show koreanNumber;
@@ -74,6 +75,9 @@ List<Reminder> planReminders(
   DateTime now, {
   int days = 7,
   int limit = 60,
+
+  /// 파티 시간도 알릴지 (메이플 일정 칸의 스위치)
+  bool parties = true,
 }) {
   if (!s.enabled) return [];
   final end = now.add(Duration(days: days));
@@ -94,7 +98,7 @@ List<Reminder> planReminders(
   if (s.scheduleLeadMinutes > 0) {
     // 반복 일정은 날짜마다 펼쳐서 (회차마다 알림 키가 다름)
     for (final e in store.schedulesBetween(now, days + 1)) {
-      if (e.done) continue;
+      if (e.done || (!parties && e.id.startsWith('party-'))) continue;
       final kind = e.gameId == null ? '일정' : '게임 일정';
       final key = e.isRepeat ? 's:${e.id}:${dayKey(e.start)}' : 's:${e.id}';
       if (e.allDay) {
@@ -108,6 +112,16 @@ List<Reminder> planReminders(
           e.title,
         ));
       }
+    }
+  }
+
+  // 챌린저스 시즌: 종료 리프가 열려 있는 동안 날마다
+  final season = seasonAt(now) ?? seasonAt(end);
+  if (season != null && store.characters.any((c) => c.world.contains('챌린저스'))) {
+    final (from, to, _) = season.moves.last;
+    for (var d = from; !d.isAfter(to); d = DateTime(d.year, d.month, d.day + 1)) {
+      add(Reminder('season:${dayKey(d)}', atHour(d), '챌린저스 리프가 ${to.month}월 ${to.day}일에 끝나요',
+          '그때까지 안 옮기면 캐릭터와 아이템이 사라져요'));
     }
   }
 

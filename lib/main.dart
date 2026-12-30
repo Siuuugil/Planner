@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'ai/ai_service.dart';
 import 'ai/autopilot.dart';
+import 'ai/claude_cli.dart';
 import 'ai/my_voice.dart';
 import 'ai/voice.dart';
 import 'config.dart';
@@ -70,6 +71,24 @@ Future<void> main(List<String> args) async {
                 .from(bucket)
                 .uploadBinary(path, clip.bytes, fileOptions: FileOptions(contentType: clip.mime, upsert: true));
             return path;
+          },
+    // 폰·웹: PC가 꺼져 있으면 Supabase 중계 함수가 Claude API로 답한다 (주인 계정만, 열쇠는 서버에만)
+    relay: ClaudeCli.supported
+        ? null
+        : (prompt, model) async {
+            if (supabase.auth.currentUser == null) throw const RelayUnavailable();
+            final Object? data;
+            try {
+              final res = await supabase.functions
+                  .invoke('claude-relay', body: {'prompt': prompt, 'model': model})
+                  .timeout(const Duration(minutes: 2));
+              data = res.data;
+            } catch (_) {
+              throw const RelayUnavailable();
+            }
+            if (data is Map && data['answer'] is String) return parseAnswerJson(data['answer'] as String);
+            if (data is Map && data['error'] is String) throw ClaudeCliException(data['error'] as String);
+            throw const RelayUnavailable();
           },
     voiceRemover: (paths) => supabase.storage.from(bucket).remove(paths),
     // 내 목소리 서버가 켜진 PC가 폰 질문을 먼저 잡는다 (집 PC와 회사 노트북이 같이 켜져 있을 때)

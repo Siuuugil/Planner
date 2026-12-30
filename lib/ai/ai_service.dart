@@ -292,6 +292,11 @@ String describeAction(Map<String, dynamic> a) => switch (a['type']) {
       _ => '${a['type']}',
     };
 
+/// 서버 중계(claude-relay)를 쓸 수 없음 (열쇠 없음·주인 계정 아님·연결 실패) → PC를 계속 기다린다
+class RelayUnavailable implements Exception {
+  const RelayUnavailable();
+}
+
 /// AI 기능 (PC에서 Claude CLI 사용). 실행 경로는 기기별 설정.
 class AiService extends ChangeNotifier {
   AiService(this.store, this._prefs,
@@ -300,11 +305,14 @@ class AiService extends ChangeNotifier {
       this.voiceMaker,
       this.voiceRemover,
       this.voiceReady,
+      this.relay,
+      this.relayWait = const Duration(seconds: 10),
       this.claimWait = const Duration(seconds: 3),
       this.deviceIdOverride})
       : _supported = supportedOverride {
     // 이 PC가 폰·웹의 대화 요청에 답한다 (PC 앱이 켜져 있을 때)
-    if (supported) store.addListener(_scheduleRemote);
+    // 폰·웹은 PC가 안 받을 때만 서버 중계로 답한다
+    if (supported || relay != null) store.addListener(_scheduleRemote);
   }
 
   /// 테스트용: CLI 대신 답을 만든다
@@ -335,6 +343,19 @@ class AiService extends ChangeNotifier {
 
   /// 이 PC의 '내 목소리'가 지금 바로 쓸 수 있는지 (켜져 있고 서버가 응답) — 이런 PC가 먼저 답한다
   final Future<bool> Function()? voiceReady;
+
+  /// 폰·웹: PC가 꺼져 있을 때 서버를 거쳐 Claude API에 묻는다 (요금이 든다). 못 쓰면 [RelayUnavailable]
+  final Future<Map<String, dynamic>> Function(String prompt, String model)? relay;
+
+  /// 폰·웹이 PC에게 먼저 기회를 주는 시간
+  final Duration relayWait;
+
+  /// 서버가 못 답한 요청 (다시 보내지 않고 PC를 기다린다)
+  final _relayFailed = <String>{};
+  DateTime? _relayedAt;
+
+  /// 이 요청을 PC가 안 받으면 서버가 답할 차례인지 (화면 안내용)
+  bool willRelay(AiNote n) => !supported && relay != null && !_relayFailed.contains(n.id);
 
   /// 폰·웹 요청을 잡은 뒤 다른 PC와 겹치는지 확인하려고 기다리는 시간 (동기화 왕복)
   final Duration claimWait;
@@ -402,9 +423,10 @@ class AiService extends ChangeNotifier {
     Future<String?> Function(String id, String text, String emotion)? voiceMaker,
     Future<void> Function(List<String> audio)? voiceRemover,
     Future<bool> Function()? voiceReady,
+    Future<Map<String, dynamic>> Function(String prompt, String model)? relay,
   }) async =>
       AiService(store, await SharedPreferences.getInstance(),
-          voiceMaker: voiceMaker, voiceRemover: voiceRemover, voiceReady: voiceReady);
+          voiceMaker: voiceMaker, voiceRemover: voiceRemover, voiceReady: voiceReady, relay: relay);
 
   bool get supported => _supported ?? (askOverride != null || ClaudeCli.supported);
 
@@ -464,6 +486,7 @@ class AiService extends ChangeNotifier {
     final todo = store.notes
         .where((n) =>
             n.type == 'chat' &&
+            !_relayFailed.contains(n.id) &&
             n.createdAt.isAfter(cutoff) &&
             (n.status == 'pending' ||
                 (n.status == 'working' && (n.claimedAt == null || n.claimedAt!.isBefore(stale)))))
@@ -486,7 +509,9 @@ class AiService extends ChangeNotifier {
         ready = await voiceReady?.call() ?? false;
       } catch (_) {}
       if (!ready) {
-        await Future<void>.delayed(claimWait);
+        // 폰은 PC보다 오래 기다린다. 방금 서버가 답했으면 PC가 꺼진 것이니 바로
+        final pcAway = _relayedAt != null && DateTime.now().difference(_relayedAt!) < const Duration(minutes: 10);
+        await Future<void>.delayed(supported || pcAway ? claimWait : relayWait);
         if (_nextRequest()?.id != first.id) return; // 그새 다른 PC가 잡음
       }
       final me = deviceId;
@@ -500,14 +525,19 @@ class AiService extends ChangeNotifier {
       final req = first;
       try {
         final json = await _ask(remoteChatJob, _chatPromptFor(req.title, excludeId: req.id), model: chatModel);
+        if (!supported) _relayedAt = DateTime.now();
         final ans = parseChat(json, req.title, req.createdAt);
         await _saveAnswer(_rememberSafe(json, AiNote(
             id: req.id, type: 'chat', title: req.title, body: ans.body, createdAt: req.createdAt,
             actions: ans.actions, emotion: ans.emotion, by: me)));
         if (notifyRemoteAnswer) store.addEvent('비서 답: ${req.title}', ans.body);
+      } on RelayUnavailable {
+        _relayFailed.add(req.id);
+        store.saveNote(AiNote(
+            id: req.id, type: 'chat', title: req.title, body: '', createdAt: req.createdAt, status: 'pending'));
       } on ClaudeCliException catch (e) {
         store.saveNote(AiNote(
-            id: req.id, type: 'chat', title: req.title, body: 'PC에서 답하지 못했어요: ${e.message}',
+            id: req.id, type: 'chat', title: req.title, body: '${supported ? 'PC' : '서버'}에서 답하지 못했어요: ${e.message}',
             createdAt: req.createdAt, status: 'error', by: me));
       }
     } finally {
@@ -647,6 +677,7 @@ class AiService extends ChangeNotifier {
     running = what;
     notifyListeners();
     try {
+      if (!supported && relay != null) return await relay!(prompt, model ?? '');
       return await (askOverride?.call(prompt) ?? ClaudeCli.ask(prompt, executable: executable, model: model));
     } finally {
       running = null;

@@ -188,3 +188,8 @@ from public.items where kind = 'inbox' order by updated_at desc limit 10;
 - [ ] 설정 → 화면 → 테마 어둡게/밝게/시스템 (PC·폰·웹)
 - [ ] 설정 → 백업 → 내보내기 (PC: 저장 위치, 폰: 공유, 웹: 내려받기) → 되돌리기 "합치기"
 - [ ] PC: `문서\MyPlanner\backups`에 오늘 날짜 파일이 생겼는지
+
+### 💬 PC 없이 비서 답하기 (2026-12-30)
+
+- [ ] PC 앱을 모두 끄고 폰에서 비서에게 묻기 → 20~40초 안에 답 (열쇠 두 개를 Supabase에 넣은 뒤)
+- [ ] PC 앱을 켜고 폰에서 묻기 → "PC가 답하는 중…"이 나오고 PC가 답하는지

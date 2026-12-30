@@ -216,6 +216,64 @@ void main() {
       expect(n.status, 'error');
       expect(n.body, contains('로그인 필요'));
     });
+
+    Future<(AppStore, AiService)> phone(Future<Map<String, dynamic>> Function(String, String) relay,
+        {Duration relayWait = Duration.zero}) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final store = AppStore(prefs);
+      return (store, AiService(store, prefs, supportedOverride: false, claimWait: Duration.zero, relayWait: relayWait, relay: relay));
+    }
+
+    test('PC가 안 받으면 폰이 서버로 묻는다', () async {
+      final asked = <(String, String)>[];
+      final (store, ai) = await phone((p, m) async {
+        asked.add((p, m));
+        return {'reply': '치과 가는 날이에요', 'actions': [], 'remember': ['화요일은 치과']};
+      });
+      ai.requestChat('내일 뭐 있어?');
+      await pumpEventQueue();
+      final chat = store.notes.firstWhere((n) => n.type == 'chat');
+      expect((chat.status, chat.body), (null, '치과 가는 날이에요'));
+      expect(asked.single.$1, contains('내일 뭐 있어?'));
+      expect(asked.single.$2, 'sonnet');
+      expect(ai.memories.single.title, '화요일은 치과');
+    });
+
+    test('기다리는 사이 PC가 잡으면 폰은 서버에 묻지 않는다', () async {
+      var calls = 0;
+      final (store, ai) = await phone((_, _) async {
+        calls++;
+        return {'reply': 'x', 'actions': []};
+      }, relayWait: const Duration(milliseconds: 50));
+      ai.requestChat('안녕');
+      await pumpEventQueue();
+      final req = store.notes.single;
+      store.saveNote(AiNote(id: req.id, type: 'chat', title: req.title, body: '', createdAt: req.createdAt,
+          status: 'working', by: 'pc', claimedAt: DateTime.now()));
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      expect(calls, 0);
+      expect(store.notes.single.by, 'pc');
+    });
+
+    test('서버를 못 쓰면 한 번만 묻고 다시 PC를 기다린다, 서버 오류는 보여 준다', () async {
+      var calls = 0;
+      final (store, ai) = await phone((_, _) async {
+        calls++;
+        throw const RelayUnavailable();
+      });
+      ai.requestChat('안녕');
+      await pumpEventQueue();
+      expect(calls, 1);
+      expect((store.notes.single.status, store.notes.single.by), ('pending', null));
+      expect(ai.willRelay(store.notes.single), isFalse);
+
+      final (store2, ai2) = await phone((_, _) async => throw const ClaudeCliException('크레딧 부족'));
+      ai2.requestChat('안녕');
+      await pumpEventQueue();
+      expect(store2.notes.single.status, 'error');
+      expect(store2.notes.single.body, contains('서버에서 답하지 못했어요: 크레딧 부족'));
+    });
   });
 
   test('읽어줄 때 이모지·기호는 빼고 읽는다', () {

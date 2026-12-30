@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../config.dart';
 import '../data/app_store.dart';
@@ -16,6 +17,7 @@ import '../ui/theme_controller.dart';
 import '../ai/ai_service.dart';
 import '../ai/autopilot.dart';
 import '../ai/claude_cli.dart';
+import '../ai/app_voice.dart';
 import '../ai/my_voice.dart';
 import '../ai/voice.dart';
 import '../maple/maple_service.dart';
@@ -38,6 +40,7 @@ class SettingsScreen extends StatelessWidget {
     final ai = AiScope.of(context);
     final pcAi = ai != null && ai.supported ? ai : null;
     final mv = VoiceScope.myVoiceOf(context);
+    final appVoice = VoiceScope.of(context)?.app;
     final hide = StoreScope.of(context).hideGames;
 
     // A안: 긴 한 장을 7개 묶음으로. 회사 모드면 게임 묶음은 뺀다
@@ -67,6 +70,14 @@ class SettingsScreen extends StatelessWidget {
           '내 목소리',
           mv.isVoiceStudio ? 'VoiceStudio' : '내 음성 서버 · 감정별 말투',
           () => [_MyVoicePanel(pcAi, mv)]
+        ),
+      if (appVoice != null)
+        (
+          'appvoice',
+          Icons.graphic_eq,
+          '목소리',
+          appVoice.ready ? '${AppVoice.voices[appVoice.sid]} · 폰에서 바로 읽기' : '앱 목소리 받기',
+          () => [_AppVoicePanel(appVoice)]
         ),
       if (!hide && maple != null)
         ('game', Icons.key_outlined, '게임', maple.hasKey ? '넥슨 Open API 키 저장됨' : '넥슨 Open API 키 넣기', () => [_NexonKeyPanel(maple)]),
@@ -529,6 +540,92 @@ class _AiPanelState extends State<_AiPanel> {
       ),
     );
   }
+}
+
+/// 앱 안 목소리 (Android): 받기 · 고르기 · 들어 보기 · 지우기
+class _AppVoicePanel extends StatefulWidget {
+  const _AppVoicePanel(this.app);
+  final AppVoice app;
+
+  @override
+  State<_AppVoicePanel> createState() => _AppVoicePanelState();
+}
+
+class _AppVoicePanelState extends State<_AppVoicePanel> {
+  String? _status;
+  bool _busy = false;
+
+  Future<void> _listen() async {
+    final voice = VoiceScope.of(context);
+    if (voice == null) return;
+    setState(() {
+      _busy = true;
+      _status = '목소리를 만드는 중…';
+    });
+    final watch = Stopwatch()..start();
+    final wav = await widget.app.make('안녕하세요. 내일은 오후 두 시에 치과 예약이 있어요.');
+    final seconds = (watch.elapsedMilliseconds / 1000).toStringAsFixed(1);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _status = wav == null ? '이 폰에서 목소리를 만들지 못했어요. 폰 기본 음성으로 읽을게요' : '만드는 데 $seconds초 걸렸어요';
+    });
+    if (wav != null) await voice.playClip(wav, 'audio/wav');
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: widget.app,
+        builder: (context, _) {
+          final app = widget.app, percent = app.percent;
+          final status = app.ready ? _status : app.status;
+          return AppSection(
+            title: '앱 목소리',
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  app.ready
+                      ? '비서의 답을 이 목소리로 읽어요. PC나 인터넷이 없어도 돼요. PC가 만든 내 목소리가 있으면 그것을 먼저 써요.'
+                      : '한 번 받아 두면 폰 기본 음성 대신 자연스러운 한국어 목소리로 읽어요. '
+                          '${app.totalBytes ~/ 1000000}MB라 와이파이에서 받는 게 좋아요.',
+                  style: TextStyle(fontSize: 13.5, color: Ui.subtext),
+                ),
+                const SizedBox(height: 12),
+                if (percent != null) ...[
+                  LinearProgressIndicator(value: percent / 100),
+                  const SizedBox(height: 8),
+                  Text('받는 중 $percent%. 이 화면을 켜 두세요'),
+                ] else if (!app.ready)
+                  FilledButton.icon(onPressed: app.download, icon: const Icon(Icons.download), label: const Text('목소리 받기'))
+                else ...[
+                  Wrap(spacing: 8, runSpacing: 4, children: [
+                    for (final (i, name) in AppVoice.voices.indexed)
+                      ChoiceChip(label: Text(name), selected: app.sid == i, onSelected: (_) => app.sid = i),
+                  ]),
+                  const SizedBox(height: 12),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    FilledButton.icon(
+                        onPressed: _busy ? null : _listen, icon: const Icon(Icons.play_arrow), label: const Text('들어 보기')),
+                    TextButton(onPressed: _busy ? null : app.remove, child: const Text('지우기')),
+                  ]),
+                ],
+                if (status != null)
+                  Padding(padding: const EdgeInsets.only(top: 8), child: Text(status, style: const TextStyle(fontSize: 13))),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                    onPressed: () => launchUrl(Uri.parse(AppVoice.license), mode: LaunchMode.externalApplication),
+                    child: const Text('AI가 만든 목소리예요 · Supertonic 3 사용 조건', style: TextStyle(fontSize: 12.5)),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
 }
 
 /// '내 목소리': PC의 음성 서버(voice_server)로 AI 답을 내 목소리로 읽게 한다

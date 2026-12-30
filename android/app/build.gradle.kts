@@ -42,6 +42,16 @@ android {
         }
     }
 
+    // 앱 안 목소리 엔진(sherpa_onnx)은 64비트 폰 것만 넣는다: 다른 기기는 폰 기본 음성으로 읽는다
+    packaging {
+        jniLibs {
+            for (abi in listOf("armeabi-v7a", "x86", "x86_64")) {
+                excludes += "lib/$abi/libonnxruntime.so"
+                excludes += "lib/$abi/libsherpa-onnx-*.so"
+            }
+        }
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("shared")

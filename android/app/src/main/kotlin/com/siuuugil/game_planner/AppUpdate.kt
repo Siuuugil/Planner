@@ -23,6 +23,8 @@ class AppUpdate(private val activity: Activity, messenger: BinaryMessenger) {
         MethodChannel(messenger, "myplanner/update").setMethodCallHandler { call, result ->
             when (call.method) {
                 "dir" -> result.success(dir.apply { mkdirs() }.path)
+                // 앱 안 목소리(lib/ai/app_voice.dart): 145MB라 구글 백업에 안 들어가는 곳에 둔다
+                "voiceDir" -> result.success(File(activity.noBackupFilesDir, "voice").apply { mkdirs() }.path)
                 "canInstall" -> result.success(canInstall())
                 "openSettings" -> result.success(open(settings()))
                 "install" -> {

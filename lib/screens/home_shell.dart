@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../data/store_scope.dart';
 import '../ui/kit.dart';
+import '../ui/line_icon.dart';
+import '../ui/maple_kit.dart';
 import '../widgets/app_chrome.dart';
 import '../widgets/update_bar.dart';
 import 'capture_screen.dart';
@@ -28,11 +30,13 @@ class _HomeShellState extends State<HomeShell> {
   int _index = 0;
 
   static const _items = [
-    (Icons.home_outlined, Icons.home_rounded, '오늘'),
-    (Icons.calendar_month_outlined, Icons.calendar_month, '캘린더'),
-    (Icons.checklist_rounded, Icons.checklist_rounded, '할 일'),
-    (Icons.local_fire_department_outlined, Icons.local_fire_department, '메이플'),
+    (LineShape.home, '오늘'),
+    (LineShape.calendar, '캘린더'),
+    (LineShape.list, '할 일'),
+    (LineShape.leaf, '메이플'),
   ];
+
+  static Widget _icon(LineShape s, bool on) => LineIcon(s, size: 23, color: on ? Ui.text : Ui.subtext);
 
   void _go(int i) => setState(() => _index = i);
 
@@ -66,8 +70,15 @@ class _HomeShellState extends State<HomeShell> {
     final hide = StoreScope.of(context).hideGames;
     final items = hide ? _items.take(3).toList() : _items;
     if (_index >= items.length) _index = 0;
+    // 아주 넓으면(1180 이상) 오늘 탭은 두 단: 오른쪽에 메이플 판 + 이번 주 + 비서 대화
+    final twoColumns = MediaQuery.sizeOf(context).width >= 1180;
     final pages = [
-      TodayScreen(onOpenMaple: () => _go(3), onGo: _go),
+      TodayScreen(
+        onOpenMaple: () => _go(3),
+        onGo: _go,
+        wide: twoColumns,
+        side: twoColumns && _index == 0 ? const _SidePanel() : null,
+      ),
       const CalendarScreen(),
       const TaskListScreen(),
       if (!hide) const MapleScreen(),
@@ -79,55 +90,52 @@ class _HomeShellState extends State<HomeShell> {
         body: SafeArea(
           child: Row(
             children: [
-              SizedBox(
+              Container(
                 width: 92,
-                child: NavigationRail(
-                  selectedIndex: _index,
-                  onDestinationSelected: _go,
-                  labelType: NavigationRailLabelType.all,
-                  groupAlignment: -0.9,
-                  destinations: [
-                    for (final (icon, selected, label) in items)
-                      NavigationRailDestination(icon: Icon(icon), selectedIcon: Icon(selected), label: Text(label)),
-                  ],
-                  trailing: Expanded(
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          IconButton(
-                            tooltip: '찾기 (Ctrl+K)',
-                            icon: const Icon(Icons.search_rounded),
-                            onPressed: () => openSearch(context),
+                padding: const EdgeInsets.symmetric(vertical: 18),
+                decoration: BoxDecoration(border: Border(right: BorderSide(color: Ui.line))),
+                child: Column(spacing: 6, children: [
+                  for (final (i, (icon, label)) in items.indexed)
+                    Semantics(
+                      selected: i == _index,
+                      child: Material(
+                        color: i == _index ? Ui.field : Ui.bg,
+                        borderRadius: BorderRadius.circular(16),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => _go(i),
+                          child: SizedBox(
+                            width: 72,
+                            height: 64,
+                            child: Column(mainAxisAlignment: MainAxisAlignment.center, spacing: 4, children: [
+                              _icon(icon, i == _index),
+                              Text(label, style: mapleText(12, FontWeight.w600, i == _index ? Ui.text : Ui.subtext)),
+                            ]),
                           ),
-                          IconButton(
-                            tooltip: '수집함',
-                            icon: const Icon(Icons.move_to_inbox_outlined),
-                            onPressed: () =>
-                                Navigator.push(context, MaterialPageRoute(builder: (_) => const CaptureScreen())),
-                          ),
-                          IconButton(
-                            tooltip: '설정',
-                            icon: const Icon(Icons.settings_outlined),
-                            onPressed: () =>
-                                Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
-                          ),
-                        ]),
+                        ),
                       ),
                     ),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: '찾기 (Ctrl+K)',
+                    icon: const Icon(Icons.search_rounded),
+                    onPressed: () => openSearch(context),
                   ),
-                ),
+                  IconButton(
+                    tooltip: '수집함',
+                    icon: const Icon(Icons.move_to_inbox_outlined),
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CaptureScreen())),
+                  ),
+                  IconButton(
+                    tooltip: '설정',
+                    icon: const Icon(Icons.settings_outlined),
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
+                  ),
+                ]),
               ),
               Expanded(
                 child: Column(children: [
-                  Expanded(
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      Expanded(child: body),
-                      // 아주 넓으면(1180 이상) 오늘 탭 오른쪽에 이번 주 + 비서 대화 (A안 PC 3단)
-                      if (MediaQuery.sizeOf(context).width >= 1180 && _index == 0) const _SidePanel(),
-                    ]),
-                  ),
+                  Expanded(child: body),
                   Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 720),
@@ -163,8 +171,8 @@ class _HomeShellState extends State<HomeShell> {
                 selectedIndex: _index,
                 onDestinationSelected: _go,
                 destinations: [
-                  for (final (icon, selected, label) in items)
-                    NavigationDestination(icon: Icon(icon), selectedIcon: Icon(selected), label: label),
+                  for (final (icon, label) in items)
+                    NavigationDestination(icon: _icon(icon, false), selectedIcon: _icon(icon, true), label: label),
                 ],
               ),
             ],
@@ -186,60 +194,57 @@ class _SidePanel extends StatelessWidget {
     final now = DateTime.now();
     final monday = DateUtils.dateOnly(now).subtract(Duration(days: now.weekday - 1));
     const wd = ['월', '화', '수', '목', '금', '토', '일'];
-    return SizedBox(
-      width: 380,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(0, 18, 16, 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 0, 0, 8),
-              child: Text('이번 주', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Ui.text)),
+    return Padding(
+      padding: const EdgeInsets.only(top: 20, bottom: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 0, 8),
+            child: Text('이번 주', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Ui.text)),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+            decoration: BoxDecoration(color: Ui.card, borderRadius: BorderRadius.circular(20)),
+            child: Row(children: [
+              for (var i = 0; i < 7; i++)
+                Expanded(
+                  child: Builder(builder: (_) {
+                    final d = monday.add(Duration(days: i));
+                    final today = DateUtils.isSameDay(d, now);
+                    final n = store.schedulesOn(d).where((x) => !store.hideGames || x.gameId == null).length +
+                        store.tasks.where((t) => !t.done && t.due != null && DateUtils.isSameDay(t.due, d)).length;
+                    return Column(children: [
+                      Text(wd[i], style: TextStyle(fontSize: 12, color: i == 6 ? Ui.red : Ui.subtext)),
+                      const SizedBox(height: 6),
+                      Container(
+                        width: 32,
+                        height: 32,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                            shape: BoxShape.circle, border: today ? Border.all(color: Ui.accent, width: 2) : null),
+                        child: Text('${d.day}',
+                            style: TextStyle(fontSize: 14, fontWeight: today ? FontWeight.w800 : FontWeight.w500)),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(n == 0 ? '' : '$n',
+                          style: TextStyle(fontSize: 11.5, color: Ui.blue, fontWeight: FontWeight.w700)),
+                    ]);
+                  }),
+                ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 16, 0, 8),
+            child: Text('비서', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Ui.text)),
+          ),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: ColoredBox(color: Ui.card, child: const ChatScreen(embedded: true)),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-              decoration: BoxDecoration(color: Ui.card, borderRadius: BorderRadius.circular(20)),
-              child: Row(children: [
-                for (var i = 0; i < 7; i++)
-                  Expanded(
-                    child: Builder(builder: (_) {
-                      final d = monday.add(Duration(days: i));
-                      final today = DateUtils.isSameDay(d, now);
-                      final n = store.schedulesOn(d).where((x) => !store.hideGames || x.gameId == null).length +
-                          store.tasks.where((t) => !t.done && t.due != null && DateUtils.isSameDay(t.due, d)).length;
-                      return Column(children: [
-                        Text(wd[i], style: TextStyle(fontSize: 12, color: i == 6 ? Ui.red : Ui.subtext)),
-                        const SizedBox(height: 6),
-                        Container(
-                          width: 32,
-                          height: 32,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                              shape: BoxShape.circle, border: today ? Border.all(color: Ui.accent, width: 2) : null),
-                          child: Text('${d.day}',
-                              style: TextStyle(fontSize: 14, fontWeight: today ? FontWeight.w800 : FontWeight.w500)),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(n == 0 ? '' : '$n',
-                            style: TextStyle(fontSize: 11.5, color: Ui.blue, fontWeight: FontWeight.w700)),
-                      ]);
-                    }),
-                  ),
-              ]),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 16, 0, 8),
-              child: Text('비서', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Ui.text)),
-            ),
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: ColoredBox(color: Ui.card, child: const ChatScreen(embedded: true)),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

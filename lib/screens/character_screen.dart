@@ -571,16 +571,19 @@ class _EquipCell extends StatelessWidget {
       message: '${i['item_name'] ?? ''}',
       child: InkWell(
         borderRadius: BorderRadius.circular(6),
-        onTap: () => showModalBottomSheet(
-          context: context,
-          showDragHandle: true,
-          builder: (_) => SafeArea(child: SingleChildScrollView(child: _ItemDetail(i))),
-        ),
+        onTap: () => showItemDetail(context, i),
         child: box,
       ),
     );
   }
 }
+
+/// 장비 하나의 잠재·추가 옵션 창
+Future<void> showItemDetail(BuildContext context, Map<String, dynamic> item) => showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => SafeArea(child: SingleChildScrollView(child: _ItemDetail(item))),
+    );
 
 /// 장비 하나 자세히 (잠재·에디셔널)
 class _ItemDetail extends StatelessWidget {

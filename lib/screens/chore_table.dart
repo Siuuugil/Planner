@@ -6,7 +6,6 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/app_store.dart';
-import '../data/capture.dart' show captureMessenger;
 import '../data/store_scope.dart';
 import '../maple/chore_rows.dart';
 import '../maple/maple_service.dart';
@@ -14,6 +13,7 @@ import '../models/game.dart';
 import '../models/maple_character.dart';
 import '../ui/kit.dart';
 import '../ui/line_icon.dart';
+import '../ui/maple_kit.dart';
 import '../widgets/game_widgets.dart';
 import '../widgets/maple_widgets.dart';
 import '../widgets/undo.dart';
@@ -21,174 +21,17 @@ import '../widgets/undo.dart';
 /// 메이플 숙제: 캐릭터를 한 표에 모은다. 크기·간격·문구의 정본은 메이플 탭 시안(2026-12-30).
 /// 규칙(묶음·등급·새로 들어온 것)은 `lib/maple/chore_rows.dart`, 자료 받기는 [MapleService.prepareChores].
 
-/// 시안의 글자: 줄 높이 1.5, 자간 -0.15
-TextStyle mapleText(double size, FontWeight weight, Color color, {double height = 1.5, double spacing = -0.15}) =>
-    TextStyle(
-      fontSize: size,
-      fontWeight: weight,
-      color: color,
-      height: height,
-      letterSpacing: spacing,
-      leadingDistribution: TextLeadingDistribution.even,
-      fontFeatures: Ui.tabular,
-    );
-
-/// 낱말 가운데서 줄이 바뀌지 않는 글 (한글은 원래 글자마다 줄이 바뀔 수 있어서, 글자 사이에 폭 없는 이음 글자를 넣는다)
-class KeepWords extends StatelessWidget {
-  const KeepWords(this.text, {super.key, required this.style, this.textAlign});
-
-  final String text;
-  final TextStyle style;
-  final TextAlign? textAlign;
-
-  @override
-  Widget build(BuildContext context) => Text(
-        text.replaceAllMapped(RegExp(r'(?<=\S)(?=\S)'), (_) => '\u2060'),
-        semanticsLabel: text,
-        textAlign: textAlign,
-        style: style,
-      );
-}
-
 const _w5 = FontWeight.w500, _w6 = FontWeight.w600, _w7 = FontWeight.w700, _w8 = FontWeight.w800;
 const _gold = Ui.questGold, _onGold = Color(0xFF1E1830);
 
-/// 캐릭터 색 (순서대로)
-const _charColors = [0xFFF4C25B, 0xFFB8A6FF, 0xFF8FD0B0, 0xFFF0A58F, 0xFF9CC4F0, 0xFFE3A6D0, 0xFFC9CF7A, 0xFFD2B48C];
-
-/// 캐릭터마다 한 글자: 첫 글자, 겹치면 끝 글자, 그것도 겹치면 가운데에서
-List<String> charMarks(List<String> names) {
-  final used = <String>{}, out = <String>[];
-  for (final n in names) {
-    final l = n.characters.toList();
-    if (l.isEmpty) {
-      out.add('?');
-      continue;
-    }
-    final mark = [l.first, l.last, ...l].firstWhere((x) => !used.contains(x), orElse: () => l.first);
-    used.add(mark);
-    out.add(mark);
-  }
-  return out;
-}
-
-/// 표의 한 열. [char]가 null이면 캐릭터 없이 쓰는 '공통'
-class _Col {
-  const _Col(this.name, this.mark, this.color, this.char);
-
-  final String name;
-  final String mark;
-  final Color color;
-  final MapleCharacter? char;
-}
-
-List<_Col> _colsOf(List<MapleCharacter> chars) {
-  if (chars.isEmpty) return const [_Col('공통', '공', Color(0xFFF4C25B), null)];
-  final marks = charMarks([for (final c in chars) c.name]);
-  return [
-    for (final (i, c) in chars.indexed) _Col(c.name, marks[i], Color(_charColors[i % _charColors.length]), c),
-  ];
-}
-
 // ── 시각 ──
-
-/// 초기화 시각을 말로: '오늘 밤 0시' '내일 6시' '수요일 밤 0시'
-String resetLabel(DateTime reset, DateTime now) {
-  final midnight = reset.hour == 0;
-  // 0시는 그 전날 밤이라고 부른다
-  final day = midnight ? DateTime(reset.year, reset.month, reset.day - 1) : DateTime(reset.year, reset.month, reset.day);
-  final d = DateTime.utc(day.year, day.month, day.day).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
-  final name = d == 0 ? '오늘' : (d == 1 ? '내일' : '${weekdayNames[day.weekday - 1]}요일');
-  return midnight ? '$name 밤 0시' : '$name ${reset.hour}시';
-}
 
 String _leftTime(Duration d) {
   final h = d.inHours, m = d.inMinutes % 60;
   return h == 0 ? '$m분' : (m == 0 ? '$h시간' : '$h시간 $m분');
 }
 
-/// 받은 시각: 오늘이면 '20:31에 받은 자료', 아니면 '이틀 전 자료'
-String receivedLabel(DateTime at, DateTime now) {
-  final d = DateTime.utc(now.year, now.month, now.day).difference(DateTime.utc(at.year, at.month, at.day)).inDays;
-  return switch (d) {
-    <= 0 => '${DateFormat('HH:mm').format(at)}에 받은 자료',
-    1 => '어제 자료',
-    2 => '이틀 전 자료',
-    _ => '$d일 전 자료',
-  };
-}
-
 // ── 작은 부품 ──
-
-class _Avatar extends StatelessWidget {
-  const _Avatar(this.col);
-
-  final _Col col;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: 30,
-        height: 30,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: col.color, borderRadius: BorderRadius.circular(10)),
-        child: Text(col.mark, style: mapleText(14, _w8, _onGold)),
-      );
-}
-
-/// 카드 바깥 위 제목 (왼쪽 굵게, 오른쪽 설명이나 단추)
-class _SectionHead extends StatelessWidget {
-  const _SectionHead(this.title, {this.note, this.action, this.onAction});
-
-  final String title;
-  final String? note;
-  final String? action;
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(title, style: mapleText(14, _w7, Ui.text)),
-            if (note != null)
-              Flexible(child: Text(note!, textAlign: TextAlign.right, style: mapleText(14, _w7, Ui.subtext))),
-            if (action != null)
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: onAction,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                  child: Text(action!, style: mapleText(13, _w6, Ui.subtext)),
-                ),
-              ),
-          ],
-        ),
-      );
-}
-
-class _Card extends StatelessWidget {
-  const _Card({required this.padding, required this.children});
-
-  final EdgeInsets padding;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Material(
-        color: Ui.card,
-        borderRadius: BorderRadius.circular(20),
-        clipBehavior: Clip.antiAlias,
-        child: Padding(
-          padding: padding,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            for (final (i, w) in children.indexed) ...[
-              if (i > 0) Container(height: 1, color: Ui.line),
-              w,
-            ],
-          ]),
-        ),
-      );
-}
 
 /// 꼭 | 틈나면 | 안 봄
 class _TierPicker extends StatelessWidget {
@@ -230,68 +73,6 @@ class _TierPicker extends StatelessWidget {
       );
 }
 
-/// 시안의 동그라미 체크 (26, 누르는 자리 44)
-class _Check extends StatelessWidget {
-  const _Check({required this.on, required this.label, required this.onTap, this.gold = false});
-
-  final bool on, gold;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final fill = gold ? _gold : Ui.text;
-    return Semantics(
-      button: true,
-      checked: on,
-      label: label,
-      child: InkResponse(
-        radius: 22,
-        onTap: onTap,
-        child: SizedBox.square(
-          dimension: 44,
-          child: Center(
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              width: 26,
-              height: 26,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: on ? fill : fill.withValues(alpha: 0),
-                border: Border.all(color: on || gold ? fill : Ui.ring, width: 2),
-              ),
-              child: on ? LineIcon(LineShape.check, size: 15, color: gold ? _onGold : Ui.onText) : null,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _WideButton extends StatelessWidget {
-  const _WideButton(this.text, {required this.onTap, this.ink = false});
-
-  final String text;
-  final VoidCallback onTap;
-  final bool ink;
-
-  @override
-  Widget build(BuildContext context) => Material(
-        color: ink ? Ui.text : Ui.field,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: SizedBox(
-            height: 48,
-            child: Center(child: Text(text, style: mapleText(15, _w7, ink ? Ui.onText : Ui.text))),
-          ),
-        ),
-      );
-}
-
 /// 점선 동그라미 (자료가 오래돼서 했는지 모르는 칸)
 class _DashedRing extends CustomPainter {
   const _DashedRing(this.color);
@@ -314,10 +95,6 @@ class _DashedRing extends CustomPainter {
   @override
   bool shouldRepaint(_DashedRing old) => old.color != color;
 }
-
-void _say(String text) => captureMessenger.currentState
-  ?..hideCurrentSnackBar()
-  ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 3)));
 
 // ── 숙제 ──
 
@@ -383,7 +160,7 @@ class _ChoreTabState extends State<ChoreTab> {
     final now = _now;
     final g = store.findMapleGame();
     final chars = store.characters;
-    final cols = _colsOf(chars);
+    final cols = charCols(chars);
     final rows = g == null ? const <ChoreRow>[] : _rows(g, chars);
     final must = [for (final r in rows) if (r.tier == ChoreTier.must) r];
     final later = [for (final r in rows) if (r.tier == ChoreTier.later) r];
@@ -393,9 +170,9 @@ class _ChoreTabState extends State<ChoreTab> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _lead(g, must, now),
       if (stale && !widget.tableOnly) ...[
-        _StaleBar(at: maple.choresReceivedAt!, onReload: () async {
+        StaleBar(at: maple.choresReceivedAt!, onReload: () async {
           await maple.prepareChores(force: true);
-          if (!maple.choresStale(_now)) _say('방금 자료로 바꿨어요');
+          if (!maple.choresStale(_now)) saySnack('방금 자료로 바꿨어요');
         }),
         const SizedBox(height: 12),
       ],
@@ -478,14 +255,14 @@ class _ChoreTabState extends State<ChoreTab> {
     );
   }
 
-  Widget _empty(AppStore store, bool hidden) => _Card(padding: const EdgeInsets.all(16), children: [
+  Widget _empty(AppStore store, bool hidden) => MapleCard(padding: const EdgeInsets.all(16), children: [
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
             child: Text(hidden ? '표에 올린 숙제가 없어요.' : '아직 숙제가 없어요.',
                 textAlign: TextAlign.center, style: mapleText(14, FontWeight.w400, Ui.subtext)),
           ),
-          _WideButton('숙제 직접 적기', onTap: () => showChoreEditor(context, store.mapleGame())),
+          WideButton('숙제 직접 적기', onTap: () => showChoreEditor(context, store.mapleGame())),
         ]),
       ]);
 
@@ -493,8 +270,8 @@ class _ChoreTabState extends State<ChoreTab> {
   Widget _commonSection(AppStore store, Game g, List<Chore> list, DateTime now) => Padding(
         padding: const EdgeInsets.only(top: 20),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          _SectionHead('모든 캐릭터 공통', action: '캐릭터별로 나누기', onAction: () => splitCommonChores(context, g, list)),
-          _Card(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), children: [
+          SectionHead('모든 캐릭터 공통', action: '캐릭터별로 나누기', onAction: () => splitCommonChores(context, g, list)),
+          MapleCard(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), children: [
             for (final c in list)
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -503,7 +280,7 @@ class _ChoreTabState extends State<ChoreTab> {
                 child: _eventLine(
                   c.title,
                   c.period == ChorePeriod.daily ? '매일' : '이번 주',
-                  _Check(
+                  MapleCheck(
                     on: g.isChoreDone(c, now),
                     gold: true,
                     label: c.title,
@@ -535,8 +312,8 @@ class _ChoreTabState extends State<ChoreTab> {
     if (list.isEmpty) return const [];
     return [
       const SizedBox(height: 20),
-      const _SectionHead('새로 들어온 것', note: '고르기 전에는 표에 안 넣어요'),
-      _Card(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), children: [
+      const SectionHead('새로 들어온 것', note: '고르기 전에는 표에 안 넣어요'),
+      MapleCard(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), children: [
         for (final n in list)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -574,17 +351,18 @@ class _ChoreTabState extends State<ChoreTab> {
       );
 
   List<Widget> _endingEvents(MapleService m, DateTime now) {
-    final list = m.othersEndingOn(now);
+    final stars = StoreScope.of(context).findMapleGame()?.stars ?? const <String, EventStar>{};
+    final list = [for (final e in m.othersEndingOn(now)) if (stars.containsKey(e.id)) e];
     if (list.isEmpty) return const [];
     return [
       const SizedBox(height: 20),
-      _SectionHead('오늘 끝나는 이벤트', action: '일정에서 보기', onAction: widget.onEvents),
-      _Card(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), children: [
+      SectionHead('오늘 끝나는 이벤트', action: '일정에서 보기', onAction: widget.onEvents),
+      MapleCard(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), children: [
         for (final e in list)
           _eventLine(
             e.title,
             '${DateFormat('HH:mm').format(e.end!)}까지',
-            _Check(on: _eventsDone.contains(e.id), label: e.title, onTap: () => _toggleEvent(e)),
+            MapleCheck(on: _eventsDone.contains(e.id), label: e.title, onTap: () => _toggleEvent(e)),
           ),
       ]),
     ];
@@ -610,86 +388,6 @@ DateTime _next(Game g, ChorePeriod p, DateTime now) {
   return DateTime(s.year, s.month, s.day + (p == ChorePeriod.daily ? 1 : 7), g.resetHour);
 }
 
-/// 넥슨 자료를 쓰는 화면 맨 아래에 적는 출처 (넥슨 Open API 약관)
-class NexonNote extends StatelessWidget {
-  const NexonNote({super.key});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 22, 4, 0),
-        child: Text('Data based on NEXON Open API',
-            textAlign: TextAlign.center, style: mapleText(12.5, _w5, Ui.subtext)),
-      );
-}
-
-/// 회색 글 + 오른쪽 꺾쇠 한 줄
-class LinkRow extends StatelessWidget {
-  const LinkRow(this.text, {super.key, required this.onTap, this.back = false});
-
-  final String text;
-  final VoidCallback onTap;
-
-  /// 왼쪽에 뒤로 화살표
-  final bool back;
-
-  @override
-  Widget build(BuildContext context) {
-    final label = Text(text, style: mapleText(13.5, _w6, Ui.subtext));
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Row(
-            mainAxisSize: back ? MainAxisSize.min : MainAxisSize.max,
-            spacing: 10,
-            children: back
-                ? [LineIcon(LineShape.back, size: 16, color: Ui.subtext), label]
-                : [Expanded(child: label), LineIcon(LineShape.chevron, size: 16, color: Ui.subtext)],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _StaleBar extends StatelessWidget {
-  const _StaleBar({required this.at, required this.onReload});
-
-  final DateTime at;
-  final VoidCallback onReload;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(color: Ui.accentSoft, borderRadius: BorderRadius.circular(16)),
-        child: Row(spacing: 10, children: [
-          Expanded(
-            child: KeepWords(
-              '${DateFormat('M월 d일 HH:mm').format(at)}에 받은 자료예요. 그 뒤에 한 건 빈칸으로 보일 수 있어요.',
-              style: mapleText(13.5, _w5, Ui.text, height: 1.45),
-            ),
-          ),
-          Material(
-            color: Ui.card,
-            borderRadius: BorderRadius.circular(10),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: onReload,
-              child: Container(
-                height: 36,
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Text('다시 받기', style: mapleText(13, _w7, Ui.text)),
-              ),
-            ),
-          ),
-        ]),
-      );
-}
-
 // ── 표 ──
 
 class _Table extends StatelessWidget {
@@ -705,7 +403,7 @@ class _Table extends StatelessWidget {
   });
 
   final Game game;
-  final List<_Col> cols;
+  final List<CharCol> cols;
   final List<ChoreRow> must, later;
   final bool showLater;
   final VoidCallback onLater;
@@ -782,7 +480,7 @@ class _Table extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Column(children: [
-                      _Avatar(c),
+                      CharMark(c),
                       const SizedBox(height: 4),
                       Text(_left(must, c.name) == 0 ? '끝' : '${_left(must, c.name)}칸',
                           style: mapleText(11.5, _w6, Ui.subtext)),
@@ -898,7 +596,7 @@ class _Cell extends StatelessWidget {
 
   final _Table t;
   final ChoreRow row;
-  final _Col col;
+  final CharCol col;
 
   @override
   Widget build(BuildContext context) {
@@ -963,61 +661,11 @@ void setChores(AppStore store, Game g, List<Chore> list, bool done) {
 
 // ── 시트 ──
 
-/// 시안의 시트: 폰은 아래에서, 넓은 화면은 가운데 창
-Future<void> _showSheet(BuildContext context, WidgetBuilder builder) {
-  const barrier = Color(0x6B0A0A0C);
-  Widget handle(BuildContext c) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Center(
-          child: Container(
-            width: 40,
-            height: 5,
-            margin: const EdgeInsets.only(top: 4, bottom: 12),
-            decoration: BoxDecoration(color: Ui.line, borderRadius: BorderRadius.circular(3)),
-          ),
-        ),
-        Flexible(child: SingleChildScrollView(child: Builder(builder: builder))),
-      ]);
-  const padding = EdgeInsets.fromLTRB(16, 8, 16, 22);
-  if (MediaQuery.sizeOf(context).width >= 720) {
-    return showDialog<void>(
-      context: context,
-      barrierColor: barrier,
-      builder: (c) => Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: 460, maxHeight: MediaQuery.sizeOf(c).height * 0.84),
-          child: Material(
-            color: Ui.card,
-            borderRadius: BorderRadius.circular(26),
-            child: Padding(padding: padding, child: handle(c)),
-          ),
-        ),
-      ),
-    );
-  }
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: false,
-    barrierColor: barrier,
-    constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.88),
-    builder: (c) => SafeArea(top: false, child: Padding(padding: padding, child: handle(c))),
-  );
-}
-
-Widget _sheetHead(String title, String small) => Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: mapleText(19, _w7, Ui.text)),
-        const SizedBox(height: 2),
-        Text(small, style: mapleText(13, _w6, Ui.subtext)),
-      ]),
-    );
-
 /// 묶음 한 칸 안에 든 것을 고르는 시트
 Future<void> showBundleSheet(BuildContext context, Game game, ChoreRow row, String name, MapleCharacter? char) {
   final ids = [for (final c in row.cells[name] ?? const <Chore>[]) c.id];
   final gameId = game.id;
-  return _showSheet(context, (context) {
+  return showMapleSheet(context, (context) {
     final store = StoreScope.of(context);
     final g = store.gameById(gameId);
     final now = DateTime.now();
@@ -1027,7 +675,7 @@ Future<void> showBundleSheet(BuildContext context, Game game, ChoreRow row, Stri
         ? null
         : char.symbols.where((s) => squashHas(s.region, x.region!)).firstOrNull?.icon;
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _sheetHead(row.name, '$name · ${list.length}개 중 ${list.where((c) => g.isChoreDone(c, now)).length}개 했어요'),
+      sheetHead(row.name, '$name · ${list.length}개 중 ${list.where((c) => g.isChoreDone(c, now)).length}개 했어요'),
       for (final (i, c) in list.indexed)
         Container(
           constraints: const BoxConstraints(minHeight: 58),
@@ -1041,11 +689,11 @@ Future<void> showBundleSheet(BuildContext context, Game game, ChoreRow row, Stri
                 child: Text(ChoreContent(c.period, c.title).label, style: mapleText(15.5, _w6, Ui.text)),
               ),
             ),
-            _Check(on: g.isChoreDone(c, now), gold: true, label: c.title, onTap: () => store.toggleChore(g, c)),
+            MapleCheck(on: g.isChoreDone(c, now), gold: true, label: c.title, onTap: () => store.toggleChore(g, c)),
           ]),
         ),
       const SizedBox(height: 12),
-      _WideButton('전부 끝냄', ink: true, onTap: () {
+      WideButton('전부 끝냄', ink: true, onTap: () {
         Navigator.pop(context);
         runWithUndo(store, '$name ${row.name} 끝', () => setChores(store, g, list, true));
       }),
@@ -1056,10 +704,10 @@ Future<void> showBundleSheet(BuildContext context, Game game, ChoreRow row, Stri
 bool squashHas(String a, String b) => a.replaceAll(' ', '').contains(b.replaceAll(' ', ''));
 
 /// 줄 이름을 길게 누르거나 우클릭: 그 줄의 숙제를 고치거나 지운다
-Future<void> showRowChores(BuildContext context, Game game, ChoreRow row) => _showSheet(context, (context) {
+Future<void> showRowChores(BuildContext context, Game game, ChoreRow row) => showMapleSheet(context, (context) {
       final all = [for (final e in row.cells.entries) for (final c in e.value) (e.key, c)];
       return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _sheetHead(row.name, '이름을 바꾸거나 지울 숙제를 고르세요'),
+        sheetHead(row.name, '이름을 바꾸거나 지울 숙제를 고르세요'),
         for (final (i, (name, c)) in all.indexed)
           InkWell(
             onTap: () {
@@ -1174,14 +822,14 @@ class ChoreSortBody extends StatelessWidget {
       for (final (i, t) in ChoreTier.values.indexed)
         if (rows.any((r) => r.tier == t)) ...[
           const SizedBox(height: 20),
-          _SectionHead(_titles[i], note: _notes[i]),
-          _Card(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2), children: [
+          SectionHead(_titles[i], note: _notes[i]),
+          MapleCard(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2), children: [
             for (final r in rows)
               if (r.tier == t) _SortRow(g!, r, chars, inHistory(r, history) ? rowHistory(g, r, history, now) : null),
           ]),
         ],
       const SizedBox(height: 20),
-      _WideButton('숙제 직접 적기', onTap: () => showChoreEditor(context, store.mapleGame())),
+      WideButton('숙제 직접 적기', onTap: () => showChoreEditor(context, store.mapleGame())),
     ]);
   }
 }
@@ -1279,46 +927,5 @@ class ChoreSortScreen extends StatelessWidget {
   const ChoreSortScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: SafeArea(
-          bottom: false,
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: Column(children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 14, 10, 8),
-                  child: Row(spacing: 4, children: [
-                    MapleIconButton(LineShape.back, tooltip: '뒤로', onTap: () => Navigator.maybePop(context)),
-                    Expanded(child: Text('가져올 숙제 정하기', style: mapleText(19, _w7, Ui.text, spacing: -0.4))),
-                  ]),
-                ),
-                Expanded(
-                  child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: const [ChoreSortBody()]),
-                ),
-              ]),
-            ),
-          ),
-        ),
-      );
-}
-
-/// 제목 줄의 44 단추
-class MapleIconButton extends StatelessWidget {
-  const MapleIconButton(this.shape, {super.key, required this.tooltip, required this.onTap});
-
-  final LineShape shape;
-  final String tooltip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Tooltip(
-        message: tooltip,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: SizedBox.square(dimension: 44, child: Center(child: LineIcon(shape, size: 22, color: Ui.text))),
-        ),
-      );
+  Widget build(BuildContext context) => const MaplePage(title: '가져올 숙제 정하기', children: [ChoreSortBody()]);
 }

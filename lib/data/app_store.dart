@@ -429,8 +429,10 @@ class AppStore extends ChangeNotifier {
             data = x.toJson();
           case 'game':
             final x = Game.fromJson(r.data!);
-            gi >= 0 ? games[gi] = x : games.add(x);
             data = x.toJson();
+            // 등급을 모르는 옛 버전이 저장한 행이면 내 등급을 이어받는다 (다음 commit 때 다시 올라간다)
+            if (gi >= 0 && !r.data!.containsKey('choreTiers')) x.choreTiers.addAll(games[gi].choreTiers);
+            gi >= 0 ? games[gi] = x : games.add(x);
           case 'maple':
             final x = MapleCharacter.fromJson(r.data!);
             ci >= 0 ? characters[ci] = x : characters.add(x);
@@ -891,7 +893,7 @@ class AppStore extends ChangeNotifier {
     for (final g in games) {
       final gone = {
         for (final x in g.chores)
-          if (x.id == 'sym-${c.id}' || (!shared && x.charName == c.name)) x.id,
+          if (x.id == 'sym-${c.id}' || x.id.startsWith('sym-${c.id}-') || (!shared && x.charName == c.name)) x.id,
       };
       _removeChores(g, gone);
       for (final goal in g.goals) {

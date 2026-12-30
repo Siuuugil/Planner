@@ -71,7 +71,10 @@ void main() {
     expect(find.text('할 일이 없어요'), findsOneWidget);
     await tester.tap(find.text('메이플').last);
     await tester.pumpAndSettle();
-    expect(find.text('일일 숙제'), findsOneWidget);
+    expect(find.text('캐릭터부터 고를게요'), findsOneWidget);
+    await tester.tap(find.text('손으로 시작하기'));
+    await tester.pumpAndSettle();
+    expect(find.text('아직 숙제가 없어요.'), findsOneWidget);
     await tester.tap(find.text('보스'));
     await tester.pumpAndSettle();
     expect(find.text('보스 선택하기'), findsOneWidget);
@@ -139,7 +142,8 @@ void main() {
     await tester.pumpWidget(MyPlannerApp(store: store));
     await tester.tap(find.text('메이플').last);
     await tester.pumpAndSettle();
-    expect(find.text('스카니아 · 에오스'), findsOneWidget);
+    await tester.tap(find.text('스펙'));
+    await tester.pumpAndSettle();
     expect(find.text('첫째캐'), findsOneWidget);
     expect(find.text('둘째캐'), findsOneWidget);
     await tester.tap(find.text('둘째캐'));

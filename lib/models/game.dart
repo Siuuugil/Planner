@@ -403,8 +403,10 @@ class Game {
     Map<String, int>? crystalWeeks,
     List<CrystalSpend>? crystalSpent,
     Map<String, int>? itemPrices,
+    Map<String, int>? choreTiers,
   })  : crystalSpent = crystalSpent ?? [],
         itemPrices = itemPrices ?? {},
+        choreTiers = choreTiers ?? {},
         goals = goals ?? [],
         chores = chores ?? [],
         bosses = bosses ?? [],
@@ -452,6 +454,10 @@ class Game {
 
   /// 메소 목표로 만든 아이템의 마지막 가격 (이름 → 메소). 다음에 같은 걸 고르면 채워 준다
   final Map<String, int> itemPrices;
+
+  /// 메이플 숙제 표의 등급 (규칙은 `lib/maple/chore_rows.dart`). 비어 있으면 아직 안 고른 것.
+  /// `b:<묶음>`·`c:<이름표>` → 0 꼭 · 1 틈나면 · 2 안 봄, 묶음 안의 것은 3 (묶음을 따라감)
+  final Map<String, int> choreTiers;
 
   /// 메소 목표를 달성해서 산 기록 (모은 돈에서 뺀다)
   final List<CrystalSpend> crystalSpent;
@@ -733,6 +739,7 @@ class Game {
         if (bosses.isNotEmpty) 'bosses': bosses.map((b) => b.toJson()).toList(),
         if (crystalWeeks.isNotEmpty) 'crystalWeeks': crystalWeeks,
         if (itemPrices.isNotEmpty) 'itemPrices': itemPrices,
+        if (choreTiers.isNotEmpty) 'choreTiers': choreTiers,
         if (crystalSpent.isNotEmpty) 'crystalSpent': crystalSpent.map((e) => e.toJson()).toList(),
         if (charWorlds.isNotEmpty) 'charWorlds': charWorlds,
         if (eosRate != defaultEosRate) 'eosRate': eosRate,
@@ -763,6 +770,7 @@ class Game {
         crystalWeeks: (j['crystalWeeks'] as Map? ?? {})
             .map((k, v) => MapEntry(k as String, (v as num).toInt())),
         itemPrices: (j['itemPrices'] as Map? ?? {}).map((k, v) => MapEntry('$k', (v as num).toInt())),
+        choreTiers: (j['choreTiers'] as Map? ?? {}).map((k, v) => MapEntry('$k', (v as num).toInt())),
         crystalSpent: [
           for (final e in (j['crystalSpent'] as List? ?? []))
             if (e is Map) CrystalSpend.fromJson(e.cast<String, dynamic>()),

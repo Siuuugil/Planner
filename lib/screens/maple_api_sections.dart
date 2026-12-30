@@ -10,7 +10,8 @@ import '../ui/kit.dart';
 import '../widgets/maple_widgets.dart';
 import '../widgets/undo.dart';
 
-/// 게임 스케줄러: 게임에서 끝낸 숙제·보스가 저절로 체크되고, 등록해 둔 것을 한 번에 가져온다 (내 계정 캐릭터만)
+/// 게임 스케줄러 (보스 칸): 게임에서 끝낸 숙제·보스가 저절로 체크되고, 등록해 둔 보스를 한 번에 가져온다 (내 계정 캐릭터만).
+/// 숙제는 숙제 칸의 표가 가져온다
 class SchedulerSection extends StatefulWidget {
   /// 캐릭터마다 새로 불러오게 key를 캐릭터 id로 준다
   const SchedulerSection(this.c, {super.key});
@@ -42,8 +43,8 @@ class _SchedulerSectionState extends State<SchedulerSection> {
     final store = StoreScope.of(context);
     final c = widget.c, s = m.schedulerCache[c.id], error = m.schedulerError[c.id];
     final g = store.findMapleGame() ?? store.crystalGame();
-    final chores = s?.newChores(g, c.name) ?? const [], bosses = s?.newBosses(g, c.name) ?? const <SchedulerBoss>[];
-    final n = chores.length + bosses.length;
+    final bosses = s?.newBosses(g, c.name) ?? const <SchedulerBoss>[];
+    final n = bosses.length;
     String count(List<SchedulerContent> l) {
       final r = l.where((x) => x.registered);
       return r.isEmpty ? '—' : '${r.where((x) => x.done).length}/${r.length}';
@@ -85,21 +86,18 @@ class _SchedulerSectionState extends State<SchedulerSection> {
                 if (n > 0) ...[
                   const SizedBox(height: 12),
                   Text(
-                    [
-                      if (chores.isNotEmpty) '숙제 ${chores.length}개',
-                      if (bosses.isNotEmpty) '보스 ${bosses.length}개',
-                    ].join(' · ').replaceFirstMapped(RegExp(r'^.*$'), (x) => '앱에 없는 것: ${x[0]}'),
+                    '앱에 없는 보스 $n개',
                     style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 2),
-                  Text([for (final x in chores) x.$2, for (final b in bosses) b.title].join(', '),
+                  Text([for (final b in bosses) b.title].join(', '),
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 13, color: Ui.subtext, height: 1.4)),
                   const SizedBox(height: 10),
                   FilledButton(
-                    onPressed: () => runWithUndo(store, '${c.name} 숙제·보스 $n개 가져옴', () {
-                      s.importInto(store.mapleGame(), c.name, newId);
+                    onPressed: () => runWithUndo(store, '${c.name} 보스 $n개 가져옴', () {
+                      s.importInto(store.mapleGame(), c.name, newId, bossesOnly: true);
                       store.commit();
                       if (m.autoScheduler) m.checkFromScheduler(c, s);
                     }),

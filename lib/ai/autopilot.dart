@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/app_store.dart';
+import '../maple/chore_rows.dart';
 import '../models/ai_note.dart';
 import '../models/game.dart' show ChorePeriod;
 import '../widgets/maple_widgets.dart' show koreanNumber;
@@ -217,14 +218,11 @@ String briefingText(AiNote plan, AppStore store, DateTime now, {bool full = fals
 String? gameBriefLine(AppStore store, DateTime now) {
   var daily = 0, bosses = 0, meso = 0;
   for (final g in store.games) {
+    daily += choreCells(g, store.characters).where((c) => c.period == ChorePeriod.daily && !c.done(g, now)).length;
     for (final c in g.chores) {
-      if (g.isMonthly(c) || g.isChoreDone(c, now)) continue;
-      if (c.isBoss) {
-        bosses++;
-        meso += g.bossIncome(c);
-      } else if (c.period == ChorePeriod.daily) {
-        daily++;
-      }
+      if (!c.isBoss || g.isMonthly(c) || g.isChoreDone(c, now)) continue;
+      bosses++;
+      meso += g.bossIncome(c);
     }
   }
   if (daily == 0 && bosses == 0) return null;

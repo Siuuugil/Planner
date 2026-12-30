@@ -99,7 +99,8 @@ class NexonApi {
   Future<Map<String, dynamic>> characterList() => _get('/character/list', {});
 
   /// 게임 속 메이플 스케줄러 (내 계정 캐릭터만). 오늘은 date 를 빼야 받는다 (오늘 날짜를 넣으면 400)
-  Future<Map<String, dynamic>> scheduler(String ocid) => _get('/scheduler/character-state', {'ocid': ocid});
+  Future<Map<String, dynamic>> scheduler(String ocid, {String? date}) =>
+      _get('/scheduler/character-state', {'ocid': ocid, ..._date(date)});
 
   /// 진행 중인 이벤트 공지 {event_notice: [{title, url, notice_id, date_event_start, date_event_end}]}
   Future<Map<String, dynamic>> noticeEvents() => _get('/notice-event', {});

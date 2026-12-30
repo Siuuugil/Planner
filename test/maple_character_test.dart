@@ -184,7 +184,7 @@ void main() {
     expect(DoneMark.fromJson(jsonDecode(jsonEncode(store.marks.values.first.toJson())) as Map<String, dynamic>).who, isNotNull);
   });
 
-  testWidgets('칩: 고른 캐릭터의 숙제·보스만, 우클릭 메뉴로 삭제, 꾹 눌러 자리 옮기기', (tester) async {
+  testWidgets('칩: 고른 캐릭터의 보스만, 우클릭 메뉴로 삭제, 꾹 눌러 자리 옮기기', (tester) async {
     final store = await _open();
     _fill(store);
     addTearDown(tester.view.reset);
@@ -195,12 +195,11 @@ void main() {
     await tester.tap(find.text('메이플').last);
     await tester.pumpAndSettle();
     expect(find.text('몬스터파크'), findsOneWidget);
-    expect(find.text('무릉도장'), findsNothing);
+    expect(find.text('무릉도장'), findsOneWidget, reason: '숙제는 모든 캐릭터를 한 표에');
     expect(find.text('길드 출석'), findsOneWidget, reason: '공통');
-    await tester.tap(find.text('둘째캐'));
-    await tester.pumpAndSettle();
-    expect(find.text('몬스터파크'), findsNothing);
     await tester.tap(find.text('보스'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('둘째캐'));
     await tester.pumpAndSettle();
     expect(find.text('하드 윌'), findsOneWidget);
     expect(find.text('하드 루시드'), findsNothing);

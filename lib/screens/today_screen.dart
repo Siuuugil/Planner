@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../data/store_scope.dart';
 import '../data/app_store.dart';
+import '../maple/chore_rows.dart';
 import '../models/game.dart';
 import '../models/schedule.dart';
 import '../models/task.dart';
@@ -519,21 +520,23 @@ class _QuestBoard extends StatelessWidget {
     final store = StoreScope.of(context);
     final g = store.findMapleGame() ?? store.crystalGame();
     if (g == null) return const SizedBox.shrink();
-    List<Chore> of(ChorePeriod p) => g.chores.where((c) => c.period == p && !c.isBoss).toList();
+    // 메이플 탭의 표와 같은 칸 ('꼭' 하는 것만)
+    final cells = choreCells(g, store.characters);
+    List<ChoreCell> of(ChorePeriod p) => cells.where((c) => c.period == p).toList();
     final daily = of(ChorePeriod.daily), weekly = of(ChorePeriod.weekly);
     final boss = g.chores.where((c) => c.isBoss && !g.isMonthly(c)).toList();
     if (daily.isEmpty && weekly.isEmpty && boss.isEmpty) return const SizedBox.shrink();
-    int doneOf(List<Chore> l) => l.where((c) => g.isChoreDone(c, now)).length;
+    int cellsDone(List<ChoreCell> l) => l.where((c) => c.done(g, now)).length;
     final earned = boss.where((c) => g.isChoreDone(c, now)).fold<int>(0, (a, c) => a + g.bossIncome(c));
     final expected = boss.fold<int>(0, (a, c) => a + g.bossIncome(c));
-    Widget row(String label, List<Chore> l, Color color) => Padding(
+    Widget row(String label, int done, int all, Color color) => Padding(
           padding: const EdgeInsets.only(top: 10),
           child: Row(children: [
             SizedBox(width: 64, child: Text(label, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600))),
-            Expanded(child: QuestGauge(value: l.isEmpty ? 0 : doneOf(l) / l.length, color: color)),
+            Expanded(child: QuestGauge(value: all == 0 ? 0 : done / all, color: color)),
             SizedBox(
               width: 44,
-              child: Text('${doneOf(l)}/${l.length}',
+              child: Text('$done/$all',
                   textAlign: TextAlign.right,
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Ui.questSub, fontFeatures: Ui.tabular)),
             ),
@@ -552,9 +555,9 @@ class _QuestBoard extends StatelessWidget {
               const Expanded(child: Text('오늘의 퀘스트', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700))),
               Text('${g.name} · 매일 ${g.resetHour}시 초기화', style: const TextStyle(fontSize: 12, color: Ui.questSub)),
             ]),
-            if (daily.isNotEmpty) row('일일 숙제', daily, Ui.questGold),
-            if (weekly.isNotEmpty) row('주간 숙제', weekly, Ui.questGold),
-            if (boss.isNotEmpty) row('보스', boss, Ui.questViolet),
+            if (daily.isNotEmpty) row('일일 숙제', cellsDone(daily), daily.length, Ui.questGold),
+            if (weekly.isNotEmpty) row('주간 숙제', cellsDone(weekly), weekly.length, Ui.questGold),
+            if (boss.isNotEmpty) row('보스', boss.where((c) => g.isChoreDone(c, now)).length, boss.length, Ui.questViolet),
             if (boss.isNotEmpty) ...[
               const SizedBox(height: 12),
               Container(height: 1, color: Ui.questLine),

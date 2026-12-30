@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 
 import '../data/app_store.dart';
+import '../maple/chore_rows.dart';
 import '../models/game.dart';
 import '../models/maple_character.dart' show specUpAdvice;
 import '../models/task.dart';
@@ -38,10 +39,11 @@ String plannerContext(AppStore store, DateTime now) {
   }
 
   if (!hide) {
-    String named(Chore c) => c.charName == null || c.title.contains(c.charName!) ? c.title : '${c.title}(${c.charName})';
+    String named(ChoreCell c) => c.charName == null || c.name.contains(c.charName!) ? c.name : '${c.name}(${c.charName})';
     for (final g in store.games) {
-      final daily = g.chores.where((c) => c.period == ChorePeriod.daily && !c.isBoss && !g.isChoreDone(c, now));
-      final weekly = g.chores.where((c) => c.period == ChorePeriod.weekly && !c.isBoss && !g.isChoreDone(c, now));
+      final cells = choreCells(g, store.characters).where((c) => !c.done(g, now));
+      final daily = cells.where((c) => c.period == ChorePeriod.daily);
+      final weekly = cells.where((c) => c.period == ChorePeriod.weekly);
       final boss = g.chores.where((c) => c.isBoss && !g.isMonthly(c) && !g.isChoreDone(c, now)).toList();
       final monthlyBoss = g.chores.where((c) => g.isMonthly(c) && !g.isChoreDone(c, now)).toList();
       if (daily.isEmpty && weekly.isEmpty && boss.isEmpty && monthlyBoss.isEmpty) continue;

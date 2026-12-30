@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/app_store.dart';
+import '../maple/chore_rows.dart';
 import '../models/ai_note.dart';
 import '../models/schedule.dart';
 import '../models/task.dart';
@@ -809,6 +810,14 @@ class AiService extends ChangeNotifier {
               store.toggleChore(g, c);
               return '체크했어요';
             }
+          }
+        }
+        // 메이플 숙제는 표의 한 칸 이름으로도 (예: 그란디스 심볼(단풍이))
+        for (final g in store.games) {
+          for (final c in choreCells(g, store.characters)) {
+            if (c.done(g, now) || !{c.name, '${c.name}(${c.charName})'}.contains('${a['chore']}')) continue;
+            store.markDone(g, c.chores);
+            return '체크했어요';
           }
         }
         return '"${a['chore']}" 숙제를 찾지 못했거나 이미 했어요';

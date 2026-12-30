@@ -1,4 +1,5 @@
 import '../data/app_store.dart';
+import '../maple/chore_rows.dart';
 import '../models/game.dart';
 import '../models/repeat.dart';
 import '../widgets/maple_widgets.dart' show koreanNumber;
@@ -118,9 +119,15 @@ List<Reminder> planReminders(
   if (s.choreHoursBefore > 0) {
     final before = Duration(hours: s.choreHoursBefore);
     for (final g in store.games) {
-      final daily = g.chores.where((c) => c.period == ChorePeriod.daily).toList();
+      // 메이플 숙제는 표의 한 칸을 하나로 세고 '꼭' 하는 것만 알린다
+      final cells = choreCells(g, store.characters);
+      final daily = cells.where((c) => c.period == ChorePeriod.daily).toList();
       // 월간 보스는 주간 초기화와 상관없어서 뺀다
-      final weekly = g.chores.where((c) => c.period == ChorePeriod.weekly && !g.isMonthly(c)).toList();
+      final weekly = [
+        ...cells.where((c) => c.period == ChorePeriod.weekly),
+        for (final c in g.chores)
+          if (c.isBoss && !g.isMonthly(c)) (name: c.title, charName: c.charName, period: c.period, chores: [c]),
+      ];
 
       if (daily.isNotEmpty) {
         final start = g.periodStart(ChorePeriod.daily, now);
@@ -128,7 +135,7 @@ List<Reminder> planReminders(
           final reset = DateTime(start.year, start.month, start.day + k, g.resetHour);
           // 지금 기간은 남은 개수가 확정, 이후 기간은 초기화되어 전부 남는다.
           final left = k == 1
-              ? daily.where((c) => !g.isChoreDone(c, now)).length
+              ? daily.where((c) => !c.done(g, now)).length
               : daily.length;
           if (left == 0) continue;
           add(Reminder(
@@ -147,9 +154,9 @@ List<Reminder> planReminders(
       if (weekly.isNotEmpty) {
         final start = g.periodStart(ChorePeriod.weekly, now);
         final reset = DateTime(start.year, start.month, start.day + 7, g.resetHour);
-        final undone = weekly.where((c) => !g.isChoreDone(c, now)).toList();
+        final undone = weekly.where((c) => !c.done(g, now)).toList();
         final left = undone.length;
-        final meso = undone.fold<int>(0, (a, c) => a + g.bossIncome(c));
+        final meso = undone.expand((c) => c.chores).fold<int>(0, (a, c) => a + g.bossIncome(c));
         if (left > 0) {
           add(Reminder(
             'cw:${g.id}',

@@ -17,6 +17,7 @@ import 'crystal_screen.dart';
 import 'game_detail_screen.dart';
 import 'maple_api_sections.dart';
 import 'maple_stats_screen.dart';
+import 'score_section.dart';
 import 'settings_screen.dart';
 import 'symbol_event_sections.dart';
 
@@ -296,6 +297,7 @@ class _MapleScreenState extends State<MapleScreen> {
       return const [AppSection(child: EmptyHint('캐릭터를 추가하면 레벨·전투력 변화와 장비를 볼 수 있어요'))];
     }
     return [
+      ScoreSection(c, key: ValueKey('h${c.id}')),
       CharacterGrowthSection(c, key: ValueKey('g${c.id}')),
       SpecSection(c, key: ValueKey('s${c.id}')),
       SymbolSection(c),

@@ -285,7 +285,7 @@ class _InfoRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(spacing: 12, children: [
           Expanded(child: KeepWords(name, style: mapleText(14, strong ? _w6 : _w5, strong ? Ui.text : Ui.subtext))),
-          Flexible(
+          Expanded(
               child: KeepWords(value, textAlign: TextAlign.right, style: mapleText(14, _w7, color ?? Ui.text))),
         ]),
       );

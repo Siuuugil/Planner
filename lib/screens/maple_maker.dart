@@ -439,17 +439,19 @@ class _MakerScreenState extends State<MakerScreen> with _SpecLoader {
             }),
           ),
           if (grade != null)
-            for (var k = 0; k < 3; k++)
-              _Pick(
-                label: '$name ${k + 1}번째 줄',
-                value: now[k].isEmpty ? '없음' : now[k],
-                items: {
-                  '없음',
-                  if (now[k].isNotEmpty) now[k],
-                  ...optionLines(job, part, _item.level, grade, additional: additional),
-                }.toList(),
-                onChanged: (v) => _edit(() => now[k] = v == '없음' ? '' : v),
-              ),
+            _Grid(min: 130, [
+              for (var k = 0; k < 3; k++)
+                _Pick(
+                  label: '$name ${k + 1}번째 줄',
+                  value: now[k].isEmpty ? '없음' : now[k],
+                  items: {
+                    '없음',
+                    if (now[k].isNotEmpty) now[k],
+                    ...optionLines(job, part, _item.level, grade, additional: additional),
+                  }.toList(),
+                  onChanged: (v) => _edit(() => now[k] = v == '없음' ? '' : v),
+                ),
+            ]),
         ];
 
     Widget star(String label, String mark, int by) {
@@ -561,17 +563,22 @@ class _MakerScreenState extends State<MakerScreen> with _SpecLoader {
       );
 }
 
-/// 세 칸씩
+/// 세 칸씩. [min]보다 좁아지면 두 칸씩
 class _Grid extends StatelessWidget {
-  const _Grid(this.children);
+  const _Grid(this.children, {this.min = 0});
 
   final List<Widget> children;
+  final double min;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-        builder: (_, box) => Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final w in children) SizedBox(key: w.key, width: ((box.maxWidth - 16) / 3).floorToDouble(), child: w),
-        ]),
+        builder: (_, box) {
+          final n = (box.maxWidth - 16) / 3 < min ? 2 : 3;
+          return Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final w in children)
+              SizedBox(key: w.key, width: ((box.maxWidth - 8 * (n - 1)) / n).floorToDouble(), child: w),
+          ]);
+        },
       );
 }
 
@@ -607,6 +614,13 @@ class _Pick extends StatelessWidget {
   final List<String> items;
   final ValueChanged<String> onChanged;
 
+  /// 좁은 칸에서도 숫자까지 보이게 줄여 적는다
+  static String _short(String t) => t
+      .replaceFirst('캐릭터 기준 9레벨 당', '9레벨당')
+      .replaceFirst('보스 몬스터 데미지', '보공')
+      .replaceFirst('몬스터 방어율 무시', '방무')
+      .replaceFirst('크리티컬 데미지', '크뎀');
+
   @override
   Widget build(BuildContext context) => Semantics(
         label: label,
@@ -619,10 +633,10 @@ class _Pick extends StatelessWidget {
               value: value,
               isExpanded: true,
               dropdownColor: Ui.card,
-              style: mapleText(14, _w6, Ui.text),
+              style: mapleText(14, _w6, Ui.text).copyWith(fontFamily: 'Pretendard'),
               items: [
                 for (final i in items)
-                  DropdownMenuItem(value: i, child: Text(i, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  DropdownMenuItem(value: i, child: Text(_short(i), maxLines: 1, overflow: TextOverflow.ellipsis)),
               ],
               onChanged: (v) => v == null ? null : onChanged(v),
             ),

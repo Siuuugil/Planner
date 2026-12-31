@@ -572,13 +572,14 @@ List<String> optionLines(JobStats job, String part, int level, String? grade, {b
 
 // ── 바꿔 보기 ──
 
-/// 보스 방어율 (%). 모르는 보스는 380
-int bossDefense(String title) {
+/// 보스 방어율 (%), 페이즈마다 다르면 여럿. 모르는 보스는 380
+List<int> bossDefense(String title) {
   final (difficulty, name) = splitBossName(title);
-  if (name == '스우') return difficulty == '익스트림' ? 380 : 300;
+  if (name == '스우') return [difficulty == '익스트림' ? 380 : 300];
+  if (name == '감시자 칼로스' && (difficulty == '이지' || difficulty == '노멀')) return const [330, 380];
   return const {'루시드', '윌', '거대 괴수 더스크', '더스크', '진 힐라', '친위대장 듄켈', '듄켈', '검은 마법사', '데미안', '가디언 엔젤 슬라임'}.contains(name)
-      ? 300
-      : 380;
+      ? const [300]
+      : const [380];
 }
 
 /// 바꿨을 때의 결과
@@ -649,7 +650,7 @@ class MySpec {
   }
 
   /// [items]를 한꺼번에 꼈을 때. 같은 자리에 둘이면 뒤엣것
-  SwapResult swap(Iterable<MadeItem> items, {int defense = 380}) {
+  SwapResult swap(Iterable<MadeItem> items, {List<int> defense = const [380]}) {
     final put = {for (final i in items) i.slot: i};
     final plus = Bonus(), minus = Bonus();
     for (final e in put.entries) {
@@ -680,7 +681,9 @@ class MySpec {
     diff.pass = plus.pass / math.max(0.01, minus.pass);
     final power = _index(diff) / _index(Bonus());
     final open = 1 - _stat('방어율 무시').clamp(0, 100) / 100;
-    double through(double left) => math.max(0.01, 1 - defense / 100 * left.clamp(0, 1));
+    // shortcut: 페이즈마다 똑같이 때린다고 본다. 페이즈별 체력을 알게 되면 그만큼 무게를 준다
+    double through(double left) =>
+        defense.fold(0.0, (a, d) => a + math.max(0.01, 1 - d / 100 * left.clamp(0, 1))) / defense.length;
     return SwapResult(power: power, damage: power * through(open * diff.pass) / through(open), sets: sets, diff: diff);
   }
 

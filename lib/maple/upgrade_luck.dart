@@ -61,16 +61,17 @@ int starBack(int star) => math.min(star, 22);
 int starRecover(int level, int star) =>
     star < 15 ? 0 : (starCost(level, starBack(star)) * _recover[starBack(star) - 15]).round();
 
-/// 별마다 다음 별까지 가는 데 드는 평균 메소와 파괴 횟수. [low]면 터질 때마다 12성에서 다시 올린다
+/// 별마다 다음 별까지 가는 데 드는 평균 메소와 파괴 횟수. 터지면 별마다 흔적 복구와 12성부터 다시 올리기 가운데 싼 쪽으로
+/// 한다. [low]를 주면 한 가지로만 하고, [spare]는 터질 때마다 드는 장비값이다
 class StarPlan {
-  StarPlan(this.level, int top, StarRule Function(int star) ruleOf, {required this.low}) {
+  StarPlan(this.level, int top, StarRule Function(int star) ruleOf, {bool? low, double spare = 0}) {
     for (var s = 0; s < top; s++) {
-      final r = rules[s] = ruleOf(s), b = r.boom(s), back = low ? 12 : starBack(s);
-      var again = low ? 0.0 : r.recover(level, s).toDouble(), booms = 1.0;
-      for (var k = back; k < s; k++) {
-        again += meso[k];
-        booms += boom[k];
-      }
+      final r = rules[s] = ruleOf(s), b = r.boom(s);
+      (double, double) from(int back, double fix) => (fix + _sum(meso, back, s), 1 + _sum(boom, back, s));
+      final a = from(starBack(s), r.recover(level, s).toDouble()), z = from(math.min(s, 12), 0);
+      final useLow = s >= 15 && (low ?? z.$1 + z.$2 * spare < a.$1 + a.$2 * spare);
+      lows.add(useLow);
+      final (again, booms) = useLow ? z : a;
       // 한 번 해서 오르거나, 그대로거나, 터져서 되돌아왔다가 다시 여기로: E = 비용 + (1-오름)·E + 터짐·되돌아오는 값
       meso.add((r.cost(level, s) + (b > 0 ? b * again : 0)) / r.up(s));
       boom.add(b * booms / r.up(s));
@@ -78,8 +79,12 @@ class StarPlan {
   }
 
   final int level;
-  final bool low;
   final Map<int, StarRule> rules = {};
+
+  /// 이 별에서 터지면 12성부터 다시 올리는지
+  final List<bool> lows = [];
+  int back(int star) => lows[star] ? 12 : starBack(star);
+
   final List<double> meso = [], boom = [];
 
   double mesoOf(int from, int to) => _sum(meso, from, to);
@@ -102,17 +107,11 @@ class StarPlan {
         s++;
       } else if (x < up + rule.boom(s)) {
         booms++;
-        if (!low) spent += rule.recover(level, s);
-        s = low ? 12 : starBack(s);
+        if (!lows[s]) spent += rule.recover(level, s);
+        s = back(s);
       }
     }
     return (spent, booms);
-  }
-
-  /// 복구와 12성부터 다시 올리기 가운데 싼 쪽
-  static StarPlan cheaper(int level, int from, int to, StarRule Function(int star) ruleOf) {
-    final a = StarPlan(level, to, ruleOf, low: false), b = StarPlan(level, to, ruleOf, low: true);
-    return a.mesoOf(from, to) <= b.mesoOf(from, to) ? a : b;
   }
 }
 
@@ -146,9 +145,8 @@ class _Run {
   int fails = 0;
   final List<UpgradeLog> logs = [];
 
-  /// 원래 별로 복구한 것 (터진 기록), 12성부터 다시 올린 횟수
+  /// 원래 별로 복구한 것 (터진 기록)
   final List<UpgradeLog> direct = [];
-  int low = 0;
 }
 
 /// 장비 하나에 한 스타포스·잠재·에디셔널의 손익
@@ -284,8 +282,8 @@ class UpgradeLuck {
           .firstOrNull;
       if (run == null) {
         runs.add(run = _Run(from));
-      } else if (run.broken != null) {
-        from == 12 ? run.low++ : run.direct.add(run.logs.last);
+      } else if (run.broken != null && from != 12) {
+        run.direct.add(run.logs.last);
       }
       run
         ..logs.add(l)
@@ -303,9 +301,7 @@ class UpgradeLuck {
       }
       final usual = _most([for (final l in run.logs) StarRule.of(l)])!;
       StarRule ruleOf(int s) => ruleAt[s] ?? usual;
-      final plan = run.direct.isEmpty && run.low == 0
-          ? StarPlan.cheaper(level, run.start, run.goal, ruleOf)
-          : StarPlan(level, run.goal, ruleOf, low: run.low > run.direct.length);
+      final plan = StarPlan(level, run.goal, ruleOf, spare: each);
       var paid = 0.0;
       for (final l in run.logs) {
         paid += StarRule.of(l).cost(level, l.from!);
@@ -318,8 +314,8 @@ class UpgradeLuck {
         i.saved += starRecover(level, l.from!) - v;
       }
       // 아직 목표 별에 못 갔으면 남은 길의 평균을 양쪽에서 같이 본다
-      final at = run.broken == null ? run.cur : (plan.low ? 12 : starBack(run.broken!));
-      final fix = run.broken == null || plan.low ? 0.0 : ruleOf(run.broken!).recover(level, run.broken!).toDouble();
+      final at = run.broken == null ? run.cur : plan.back(run.broken!);
+      final fix = run.broken == null || plan.lows[run.broken!] ? 0.0 : ruleOf(run.broken!).recover(level, run.broken!).toDouble();
       final left = fix + plan.mesoOf(at, run.goal), leftBooms = plan.boomOf(at, run.goal);
       final all = plan.mesoOf(run.start, run.goal), allBooms = plan.boomOf(run.start, run.goal);
       i
@@ -345,7 +341,7 @@ class UpgradeLuck {
     final t = <double>[];
     for (var s = 0; s < to; s++) {
       final r = p.rules[s]!;
-      t.add((1 + r.boom(s) * StarPlan._sum(t, p.low ? 12 : starBack(s), s)) / r.up(s));
+      t.add((1 + r.boom(s) * StarPlan._sum(t, p.back(s), s)) / r.up(s));
     }
     return StarPlan._sum(t, from, to);
   }

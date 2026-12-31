@@ -434,10 +434,10 @@ class MapleService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 하루에 모으는 심볼 개수 (지역 하나당, 기본: 아케인 20 · 어센틱 10 · 그랜드 어센틱 10)
-  int dailyGain(MapleSymbol s) =>
-      _prefs.getInt(s.isArcane ? 'sym_daily_arcane' : s.isGrand ? 'sym_daily_grand' : 'sym_daily_auth') ??
-      (s.isArcane ? 20 : 10);
+  /// 하루에 모으는 심볼 개수 (지역 하나당). 아케인·어센틱은 설정에서 바꾸고, 수량이 다른 지역은 [MapleSymbol.daily] 그대로
+  int dailyGain(MapleSymbol s) => s.isPrime || s.daily == 30
+      ? s.daily
+      : _prefs.getInt(s.isArcane ? 'sym_daily_arcane' : s.isGrand ? 'sym_daily_grand' : 'sym_daily_auth') ?? s.daily;
   void setDailyGain(String kind, int v) {
     _prefs.setInt('sym_daily_$kind', v);
     notifyListeners();

@@ -153,7 +153,7 @@ class _BookBodyState extends State<BookBody> {
               const SizedBox(height: 10),
               KeepWords(
                 '같은 강화를 같은 이벤트로 ${loading ? '여러' : _times(luck.top.$2)} 번 돌려 본 결과와 비교했어요. 다른 유저의 순위는 아니에요. '
-                '기대값은 크게 망한 경우까지 넣은 평균이라, 조금 이득이어도 순위는 보통일 수 있어요.',
+                '기대값은 파괴될 때마다 더 싼 쪽으로 복구했을 때의 평균이에요. 크게 망한 경우까지 들어가서, 조금 이득이어도 순위는 보통일 수 있어요.',
                 style: mapleText(12.5, _w5, Ui.subtext),
               ),
             ]),

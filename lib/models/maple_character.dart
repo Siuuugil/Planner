@@ -12,7 +12,18 @@ class MapleSymbol {
 
   bool get isArcane => name.contains('아케인');
   bool get isGrand => name.contains('그랜드');
-  bool get isAuthentic => name.contains('어센틱') && !isGrand;
+  bool get isAuthentic => name.contains('어센틱') && !isGrand && !isPrime;
+  bool get isPrime => name.contains('프라임');
+
+  /// 일일 퀘스트로 하루에 받는 개수 (2026-12-17부터 아르크스·오디움·도원경 30개, 프라임 15개)
+  int get daily => isArcane
+      ? 20
+      : isPrime
+          ? 15
+          : isAuthentic && _daily30.any(region.contains)
+              ? 30
+              : 10;
+  static const _daily30 = ['아르크스', '오디움', '도원경'];
 
   /// 만렙: 아케인 20, 어센틱·그랜드 어센틱 11
   int get maxLevel => isArcane ? 20 : 11;
@@ -28,7 +39,7 @@ class MapleSymbol {
           ? 9 * n * n + 20 * n
           : null;
 
-  /// 만렙까지 남은 성장치 (공식이 없는 그랜드 어센틱은 null)
+  /// 만렙까지 남은 성장치 (공식이 없는 그랜드·프라임 어센틱은 null)
   int? get toMax {
     if (isMax) return 0;
     var total = (require > 0 ? require : (requireFor(this, level) ?? 0)) - growth;

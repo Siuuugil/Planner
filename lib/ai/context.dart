@@ -99,9 +99,9 @@ String mapleContext(AppStore store, DateTime now) {
     if (c.symbols.isNotEmpty) {
       b.writeln('  심볼: ${open.isEmpty ? '전부 만렙' : open.map((s) {
             final left = s.toMax;
-            final days = left == null ? null : (left / (s.isArcane ? 20 : 10)).ceil();
+            final days = left == null ? null : (left / s.daily).ceil();
             return '${s.region} Lv.${s.level}/${s.maxLevel}${days == null ? '' : ' (만렙까지 약 $days일)'}';
-          }).join(', ')} (하루 아케인 20·어센틱 10개 기준)');
+          }).join(', ')} (하루 아케인 20·어센틱 10개, 아르크스·오디움·도원경은 30개 기준)');
     }
     if (c.gear.isNotEmpty) {
       b.writeln('  장비: ${c.gear.map((g) => '${g.slot} ${g.name}${g.star > 0 ? ' ${g.star}성' : ''}${g.grade == null ? '' : ' 잠재 ${g.grade}'}${g.addGrade == null ? '' : ' 에디 ${g.addGrade}'}').join(' / ')}');
@@ -129,6 +129,7 @@ String mapleContext(AppStore store, DateTime now) {
       final avg = last8.fold<int>(0, (a, e) => a + e.value) ~/ last8.length;
       b.writeln('- 지난 주들: ${last8.map((e) => '${e.key.substring(5)} ${koreanNumber(e.value)}').join(', ')} (평균 ${koreanNumber(avg)})');
     }
+    b.writeln('- 결정석 판매 한도: 메이플ID당 주 $weeklyCrystalLimit개 (챌린저스 월드는 따로 셈, 캐릭터당 12개 제한은 없어짐)');
     final byChar = <String, List<Chore>>{};
     for (final c in boss) {
       byChar.putIfAbsent(c.charName ?? '미지정', () => []).add(c);
@@ -136,8 +137,8 @@ String mapleContext(AppStore store, DateTime now) {
     for (final e in byChar.entries) {
       final weekly = e.value.where((c) => !g.isMonthly(c)).toList();
       final done = weekly.where((c) => g.isChoreDone(c, now)).length;
-      b.writeln('- ${e.key}: 매주 잡는 보스로 ${weekly.length}개 등록 (주간 결정석 판매 한도 $weeklyCrystalLimit개 중 '
-          '${weekly.length}칸 사용, 빈 칸 ${(weeklyCrystalLimit - weekly.length).clamp(0, weeklyCrystalLimit)}개), '
+      b.writeln('- ${e.key}: 매주 잡는 보스로 ${weekly.length}개 등록 (캐릭터당 주간 보스 처치 한도 $weeklyBossLimit번 중 '
+          '${weekly.length}칸 사용, 빈 칸 ${(weeklyBossLimit - weekly.length).clamp(0, weeklyBossLimit)}개), '
           '이번 주 $done개 처치, 등록 보스 다 잡으면 주 ${koreanNumber(weekly.fold<int>(0, (a, c) => a + g.bossIncome(c)))}');
       for (final c in e.value) {
         final price = g.bossById(c.bossId)?.price ?? 0;

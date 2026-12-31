@@ -205,8 +205,11 @@ const defaultEosMesoPrice = 1197;
 /// 에오스 결정석을 메포로 바꿔 본캐 월드로 넘길 때 실제로 받는 비율 = 에오스 시세 ÷ 본캐 월드 시세
 const defaultEosRate = defaultEosMesoPrice / defaultMainMesoPrice;
 
-/// 주간 결정석 판매 제한 (캐릭터당, 월간 보스 제외)
-const weeklyCrystalLimit = 12;
+/// 한 주에 캐릭터 하나가 잡을 수 있는 주간 보스 수 (넥슨 스케줄러의 `weekly_boss_clear_limit_count`)
+const weeklyBossLimit = 12;
+
+/// 한 주에 메이플ID 하나가 팔 수 있는 결정석 수 (2026-11-19부터, 월간 보스 제외). 캐릭터당 12개 제한은 2026-09-17에 없어졌다
+const weeklyCrystalLimit = 90;
 
 const bossDifficulties = ['이지', '노멀', '하드', '카오스', '익스트림'];
 
@@ -471,6 +474,14 @@ class Game {
 
   /// 화면용 "0.511"
   String get eosRateLabel => eosRate.toStringAsFixed(3);
+
+  /// 매주 파는 결정석 수. 챌린저스 월드는 한도를 따로 세서, 일반 월드와 챌린저스 가운데 많은 쪽을 준다
+  int weeklyCrystals(Set<String> challengers) {
+    final weekly = chores.where((c) => c.isBoss && !isMonthly(c));
+    final other = weekly.where((c) => challengers.contains(c.charName)).length;
+    final main = weekly.length - other;
+    return main > other ? main : other;
+  }
 
   bool isEos(String? charName) => charName != null && charWorlds[charName] == 'eos';
 

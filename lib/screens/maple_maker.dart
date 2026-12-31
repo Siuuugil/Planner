@@ -297,7 +297,7 @@ class _MakerScreenState extends State<MakerScreen> with _SpecLoader {
           diff(job.attack, r.diff[job.attack]),
         ]),
         const SizedBox(height: 10),
-        KeepWords('${aim.title}(방어율 $defense%)를 때릴 때로 어림했어요.', style: small),
+        KeepWords('${aim.title}(방어율 ${defense.join('·')}%)를 때릴 때로 어림했어요.', style: small),
       ]),
       card([
         Text('전투력', style: head),
@@ -364,7 +364,7 @@ class _MakerScreenState extends State<MakerScreen> with _SpecLoader {
   List<Widget> _forge(BuildContext context) {
     final event = MapleScope.of(context)?.eventNow(DateTime.now());
     final mode = _mode ?? (event?.shine == true ? 1 : (event?.miracle == true ? 2 : 0));
-    final plan = StarPlan.cheaper(_item.level, 0, _item.star, (_) => mode == 1 ? StarRule.shining : StarRule.plain);
+    final plan = StarPlan(_item.level, _item.star, (_) => mode == 1 ? StarRule.shining : StarRule.plain);
     final star = plan.mesoOf(0, _item.star), booms = plan.boomOf(0, _item.star);
     double grade(String? g, bool additional) =>
         g == null ? 0 : gradeMeso(_item.level, g, additional: additional, miracle: mode == 2);
@@ -759,7 +759,7 @@ class _WishScreenState extends State<WishScreen> with _SpecLoader {
         Navigator.push(context, MaterialPageRoute(builder: (_) => MakerScreen(charId: charId, edit: edit)));
 
     Widget? together;
-    var defense = 380;
+    var defense = const [380];
     if (spec != null && c != null && on.isNotEmpty) {
       final ladder = _ladder(c);
       defense = bossDefense(_aim(ladder, l.power).title);

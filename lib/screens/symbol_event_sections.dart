@@ -81,7 +81,7 @@ class SymbolSection extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(controller: arc, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '아케인 하루 개수 (지역당)')),
-              TextField(controller: auth, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '어센틱 하루 개수 (지역당)')),
+              TextField(controller: auth, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '어센틱 하루 개수 (지역당)', helperText: '아르크스·오디움·도원경은 늘 30개', helperMaxLines: 2)),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('일일 퀘스트를 숙제로 자동 관리'),

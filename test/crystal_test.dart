@@ -23,6 +23,14 @@ void main() {
         ],
       );
 
+  test('판매 한도는 메이플ID로 세고 챌린저스는 따로 센다', () {
+    final g = maple();
+    expect(g.weeklyCrystals({}), 2);
+    g.chores.add(Chore(id: 'c', title: '하드 윌', period: ChorePeriod.weekly, bossId: 'will', charName: '챌섭이'));
+    expect(g.weeklyCrystals({'챌섭이'}), 2);
+    expect(g.weeklyCrystals({}), 3);
+  });
+
   test('파티 인원으로 나눈 수익, 이번 주 수익 기록', () {
     final g = maple();
     final now = DateTime(2026, 11, 11, 12); // 수요일 → 이번 주는 11/5(목) 시작

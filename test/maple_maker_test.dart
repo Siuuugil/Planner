@@ -11,7 +11,7 @@ const _eok = 100000000;
 
 void main() {
   group('강화 기대값', () {
-    double meso(int level, int from, int to, StarRule rule, {bool low = false}) =>
+    double meso(int level, int from, int to, StarRule rule, {bool? low = false}) =>
         StarPlan(level, to, (_) => rule, low: low).mesoOf(from, to) / _eok;
 
     test('17 → 22성은 유저들이 계산한 값과 맞는다', () {
@@ -19,6 +19,11 @@ void main() {
       expect(meso(160, 17, 22, StarRule.shining), closeTo(93.6, 0.2));
       expect(meso(200, 17, 22, StarRule.plain), closeTo(304.4, 0.3));
       expect(meso(160, 17, 22, StarRule.plain, low: true), closeTo(159.2, 0.3));
+      // 터질 때마다 싼 쪽으로 복구하면 (계산기 사이트의 200제 값: 평소 291억, 샤타포스 153억)
+      expect(meso(200, 17, 22, StarRule.plain, low: null), closeTo(290.5, 0.3));
+      expect(meso(200, 17, 22, StarRule.shining, low: null), closeTo(152.7, 0.3));
+      expect(StarPlan(200, 22, (_) => StarRule.plain).lows.indexWhere((x) => x), 16);
+      expect(StarPlan(200, 22, (_) => StarRule.plain, spare: 5e9).back(17), 17);
       expect(StarPlan(160, 22, (_) => StarRule.plain, low: false).boomOf(17, 22), closeTo(2.52, 0.01));
     });
 
@@ -136,6 +141,14 @@ void main() {
       final p = spec().swap([pass]);
       expect(p.power, closeTo(r.power, 1e-9));
       expect(p.damage, greaterThan(r.damage));
+    });
+
+    test('칼로스 이지·노멀은 페이즈마다 방어율이 다르다', () {
+      expect(bossDefense('노멀 감시자 칼로스'), [330, 380]);
+      expect(bossDefense('카오스 감시자 칼로스'), [380]);
+      final pass = ring('방무 반지')..lines[0] = '몬스터 방어율 무시 +40%';
+      double at(List<int> d) => spec().swap([pass], defense: d).damage;
+      expect(at([330, 380]), inExclusiveRange(at([330]), at([380])));
     });
 
     test('세트 개수는 넥슨이 준 값에 맞춘다. 제네시스 무기는 하나 더 세어 준다', () {

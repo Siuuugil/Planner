@@ -66,7 +66,7 @@ class _BossPickerScreenState extends State<BossPickerScreen> {
     final eos = g.isEos(_char);
     final monthlySum =
         plan.entries.where((e) => _isMonthly(e.key)).fold<int>(0, (a, e) => a + g.bossIncome(e.value.$3));
-    final over = weekly.length > weeklyCrystalLimit;
+    final over = weekly.length > weeklyBossLimit;
 
     void change(void Function() f) {
       f();
@@ -147,14 +147,14 @@ class _BossPickerScreenState extends State<BossPickerScreen> {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          '${weekly.length}/$weeklyCrystalLimit',
+                          '${weekly.length}/$weeklyBossLimit',
                           style: TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.w800,
                             color: over ? const Color(0xFFFF8A80) : Colors.white,
                           ),
                         ),
-                        const Text('판매 가능', style: TextStyle(fontSize: 11, color: Color(0xFFA9ADB8))),
+                        const Text('주간 보스', style: TextStyle(fontSize: 11, color: Color(0xFFA9ADB8))),
                       ],
                     ),
                   ],
@@ -162,7 +162,7 @@ class _BossPickerScreenState extends State<BossPickerScreen> {
                 if (over)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
-                    child: Text('주간 결정석은 캐릭터당 $weeklyCrystalLimit개까지 팔 수 있어요',
+                    child: Text('주간 보스는 캐릭터마다 $weeklyBossLimit번까지 잡을 수 있어요',
                         style: const TextStyle(fontSize: 12, color: Color(0xFFFF8A80))),
                   ),
                 if (_char != null)
@@ -194,7 +194,7 @@ class _BossPickerScreenState extends State<BossPickerScreen> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
-                    value: (weekly.length / weeklyCrystalLimit).clamp(0, 1),
+                    value: (weekly.length / weeklyBossLimit).clamp(0, 1),
                     minHeight: 6,
                     color: over ? const Color(0xFFFF8A80) : const Color(0xFFE8B86A),
                     backgroundColor: const Color(0xFF3A3E4A),
@@ -246,7 +246,7 @@ class _BossPickerScreenState extends State<BossPickerScreen> {
                     bossCatalog.where((b) => !b.grandis && !b.monthly), change),
                 _group(context, g, plan, '그란디스 보스', '세렌 이후', Icons.public, const Color(0xFF0E7490),
                     bossCatalog.where((b) => b.grandis), change),
-                _group(context, g, plan, '월간 보스', '매월 1일 초기화 · 주간 수익과 판매 한도(12개)에 안 들어가요',
+                _group(context, g, plan, '월간 보스', '매월 1일 초기화 · 주간 수익과 판매 한도에 안 들어가요',
                     Icons.nightlight_round, const Color(0xFF7C3AED), bossCatalog.where((b) => b.monthly), change),
                 if (retiredBossCatalog.any((b) => plan.containsKey(b.name)))
                   _group(context, g, plan, '목록에서 뺀 보스', '예전에 고른 저가 보스예요. 눌러서 해제하세요.',

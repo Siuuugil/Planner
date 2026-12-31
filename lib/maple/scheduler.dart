@@ -87,7 +87,7 @@ class SchedulerState {
       weekly: list('weekly_contents', SchedulerContent.fromNexon),
       bosses: list('boss_contents', SchedulerBoss.fromNexon),
       bossCleared: (j['weekly_boss_clear_count'] as num?)?.toInt() ?? 0,
-      bossLimit: limit > 0 ? limit : weeklyCrystalLimit,
+      bossLimit: limit > 0 ? limit : weeklyBossLimit,
     );
   }
 

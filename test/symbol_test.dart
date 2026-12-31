@@ -17,6 +17,15 @@ void main() {
     expect(MapleSymbol(name: '그랜드 어센틱심볼 : 탈라하트', level: 3, require: 500).toMax, isNull); // 공식 모름
   });
 
+  test('지역마다 다른 하루 개수, 프라임은 만렙 계산을 안 한다', () {
+    int daily(String name) => MapleSymbol(name: name, level: 1).daily;
+    expect(daily('아케인심볼 : 소멸의 여로'), 20);
+    expect(daily('어센틱심볼 : 세르니움'), 10);
+    expect(daily('어센틱심볼 : 아르크스'), 30);
+    expect(daily('프라임 어센틱심볼 : 울티마 폴리스'), 15);
+    expect(MapleSymbol(name: '프라임 어센틱심볼 : 울티마 폴리스', level: 1, require: 29).toMax, isNull);
+  });
+
   test('넥슨 응답 → 심볼, JSON 저장', () {
     final s = MapleSymbol.fromNexon({
       'symbol_name': '어센틱심볼 : 아르크스', 'symbol_level': 5, 'symbol_growth_count': 100,

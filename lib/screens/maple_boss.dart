@@ -265,7 +265,7 @@ class _CharBosses extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final left = d.left(list), done = list.length - left;
-    final over = list.length > weeklyCrystalLimit;
+    final over = list.length > weeklyBossLimit;
     return Padding(
       padding: const EdgeInsets.only(top: 14, bottom: 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -277,7 +277,7 @@ class _CharBosses extends StatelessWidget {
               Text(
                 list.isEmpty
                     ? '고른 보스가 없어요'
-                    : '${left > 0 ? '$left마리 남음' : '다 잡음'} · 판매 $done/$weeklyCrystalLimit',
+                    : '${left > 0 ? '$left마리 남음' : '다 잡음'} · 처치 $done/$weeklyBossLimit',
                 style: mapleText(12, _w6, Ui.subtext),
               ),
             ]),
@@ -291,7 +291,7 @@ class _CharBosses extends StatelessWidget {
         if (over)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: KeepWords('결정석은 캐릭터마다 한 주에 $weeklyCrystalLimit개까지만 팔 수 있어요.', style: mapleText(12.5, _w5, Ui.red)),
+            child: KeepWords('주간 보스는 캐릭터마다 한 주에 $weeklyBossLimit번까지만 잡을 수 있어요.', style: mapleText(12.5, _w5, Ui.red)),
           ),
         if (list.isNotEmpty) ...[
           const SizedBox(height: 8),

@@ -42,7 +42,7 @@ const _weekColor = Color(0xFFE8833A);
 const _monthColor = Color(0xFF7C3AED);
 
 /// 결정석 카드 (A안 퀘스트 판): 이번 주 결정석 큰 금액 / 예상, 금색 게이지,
-/// 작은 칸 3개(남은 보스 · 판매 한도 N/12 · 1순위 목표까지 남은 주, [charName]이 있으면 그 캐릭터만 + 세 번째 칸은 캐릭터 전체 합계), 오른쪽 위 초기화 시각. 월간 보스는 한 줄 따로
+/// 작은 칸 3개(남은 보스 · 판매 한도 N/90 · 1순위 목표까지 남은 주, [charName]이 있으면 그 캐릭터만 + 세 번째 칸은 캐릭터 전체 합계), 오른쪽 위 초기화 시각. 월간 보스는 한 줄 따로
 class CrystalHeroCard extends StatelessWidget {
   const CrystalHeroCard(this.g, {super.key, this.charName, this.onTap});
 
@@ -65,12 +65,14 @@ class CrystalHeroCard extends StatelessWidget {
     final mExpected = monthly.fold<int>(0, (a, c) => a + g.bossIncome(c));
     final mEarned = monthly.where((c) => g.isChoreDone(c, now)).fold<int>(0, (a, c) => a + g.bossIncome(c));
     final left = boss.where((c) => !g.isChoreDone(c, now)).length;
-    // 판매 한도: 캐릭터마다 12개, 가장 많이 고른 캐릭터 기준
-    final perChar = <String, int>{};
-    for (final c in boss) {
-      perChar[c.charName ?? ''] = (perChar[c.charName ?? ''] ?? 0) + 1;
-    }
-    final most = perChar.values.fold<int>(0, (a, v) => v > a ? v : a);
+    // 전체는 메이플ID의 판매 한도, 캐릭터 하나는 잡을 수 있는 주간 보스 수
+    final count = charName != null
+        ? boss.length
+        : g.weeklyCrystals({
+            for (final c in StoreScope.of(context).characters)
+              if (c.world.contains('챌린저스')) c.name,
+          });
+    final limit = charName != null ? weeklyBossLimit : weeklyCrystalLimit;
     // 1순위 메소 목표까지 남은 주
     final weekly = g.chores
         .where((c) => c.isBoss)
@@ -113,10 +115,10 @@ class CrystalHeroCard extends StatelessWidget {
             MiniStat(value: '$left', label: '남은 보스', bg: miniBg, fg: Ui.questText, sub: Ui.questSub),
             const SizedBox(width: 8),
             MiniStat(
-                value: '$most/$weeklyCrystalLimit',
-                label: '판매 한도',
+                value: '$count/$limit',
+                label: charName != null ? '주간 보스' : '판매 한도',
                 bg: miniBg,
-                fg: most > weeklyCrystalLimit ? const Color(0xFFFF7B72) : Ui.questText,
+                fg: count > limit ? const Color(0xFFFF7B72) : Ui.questText,
                 sub: Ui.questSub),
             const SizedBox(width: 8),
             if (charName != null)
@@ -264,12 +266,12 @@ List<Widget> _weeklyPanels(BuildContext context, Game g, String? charName) {
         ]),
         child: Column(
           children: [
-            if (e.value.length > weeklyCrystalLimit)
+            if (e.value.length > weeklyBossLimit)
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
                 child: Text(
-                  '캐릭터당 주간 결정석 판매는 $weeklyCrystalLimit개까지예요. '
-                  '비싼 보스 위주로 $weeklyCrystalLimit개만 남기세요.',
+                  '주간 보스는 캐릭터마다 $weeklyBossLimit번까지 잡을 수 있어요. '
+                  '비싼 보스 위주로 $weeklyBossLimit개만 남기세요.',
                   style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 13),
                 ),
               ),
@@ -304,7 +306,7 @@ class _MonthlyPanel extends StatelessWidget {
       title: '월간 보스 · ${monthStartLabel(g, now)}',
       icon: Icons.nightlight_round,
       accent: _monthColor,
-      subtitle: '매월 1일 초기화 · 주간 수익과 판매 한도(12개)에는 안 들어가요',
+      subtitle: '매월 1일 초기화 · 주간 수익과 판매 한도에는 안 들어가요',
       trailing: Padding(
         padding: const EdgeInsets.only(right: 8),
         child: Text(koreanNumber(earned),

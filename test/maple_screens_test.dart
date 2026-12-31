@@ -237,12 +237,55 @@ void main() {
       await tapOn(t, tx('강화 기록 전부 보기'));
       expect(tx('강화 장부'), findsOneWidget);
       expect(has('9번'), findsWidgets);
-      expect(tx('메소는 앱이 어림한 값'), findsOneWidget);
+      expect(has('메소는 앱이 어림한 값'), findsOneWidget);
+      expect(has('상위 '), findsOneWidget);
       expect(tx('번 메소와 쓴 메소'), findsOneWidget);
       await tapOn(t, tx('주간 수익, 보스별 통계 보기'));
       expect(find.byType(CrystalScreen), findsNothing);
       expect(tx('강화 장부'), findsNothing, reason: '통계 화면이 위에 열림');
     });
+
+    for (final size in const [Size(384, 5200), Size(1280, 3600)]) {
+      testWidgets('강화 장부에서 장비를 누르면 별마다 몇 번인지 보인다 ${size.width.round()}', (t) async {
+        await openMaple(t, size: size);
+        await tapOn(t, find.byTooltip('강화 장부와 통계'));
+        await tapOn(t, tx('에테르넬 메이지팬츠').first);
+        expect(tx('별마다 몇 번'), findsOneWidget);
+        expect(tx('21 → 22성'), findsWidgets);
+        expect(has('번째로 싸게 간 정도'), findsOneWidget);
+        expect(t.takeException(), isNull);
+      });
+
+      testWidgets('아이템 메이커: 별을 올리고 등록하면 살 아이템과 메소 목표에 들어간다 ${size.width.round()}', (t) async {
+        final (store, _) = await openMaple(t, seg: '스펙', worn: true, size: size);
+        await tapOn(t, tx('아이템 메이커'));
+        expect(tx('최종뎀 약 +0.00%'), findsOneWidget, reason: '낀 것 그대로면 달라지는 것이 없다');
+        for (var k = 0; k < 3; k++) {
+          await tapOn(t, find.bySemanticsLabel('별 하나 더하기').first);
+        }
+        expect(tx('20성'), findsOneWidget);
+        expect(tx('최종뎀 약 +0.00%'), findsNothing);
+        await tapOn(t, tx('샤타포스'));
+        expect(has('파괴는 평균'), findsOneWidget);
+        await t.enterText(find.widgetWithText(TextField, '예: 45'), '45');
+        await settle(t);
+        expect(has('적은 가격 45억보다'), findsOneWidget);
+        await tapOn(t, tx('살 아이템으로 등록'));
+        final g = store.mapleGame();
+        expect(g.wishes.values.single['name'], '에스텔라 이어링');
+        expect(g.goals.singleWhere((x) => x.id.startsWith('wish-')).target, 4500000000);
+        await tapOn(t, tx('살 아이템 보기'));
+        expect(tx('고른 1개를 다 끼면'), findsOneWidget);
+        expect(has('까지 컷을 넘어요'), findsOneWidget);
+        await tapOn(t, find.bySemanticsLabel('에스텔라 이어링 20성 고르기').first);
+        expect(tx('살 것을 골라 주세요'), findsOneWidget);
+        await tapOn(t, tx('에스텔라 이어링 20성'));
+        await tapOn(t, tx('살 아이템에서 지우기'));
+        expect(tx('아직 살 아이템이 없어요'), findsOneWidget);
+        expect(g.goals.any((x) => x.id.startsWith('wish-')), isFalse);
+        expect(t.takeException(), isNull);
+      });
+    }
 
     testWidgets('위 단추로 어느 칸에서든 강화 장부가 열리고 뒤로 돌아온다', (t) async {
       await openMaple(t);

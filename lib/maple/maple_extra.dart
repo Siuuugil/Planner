@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/maple_character.dart';
+import 'item_maker.dart';
 import 'nexon_api.dart';
 import 'spec_up.dart';
 import 'upgrade_log.dart';
@@ -66,7 +67,10 @@ class MapleExtra {
   static const logDays = 62;
 
   static const _callsKey = 'nx_calls', _logKey = 'nx_upgrade_log', _peerKey = 'nx_peers', _peerStateKey = 'nx_peer_state';
-  static const _iconKey = 'nx_item_icons', _dpsKey = 'nx_practice_dps';
+  static const _iconKey = 'nx_item_icons', _dpsKey = 'nx_practice_dps', _rebuyKey = 'nx_rebuy', _baseKey = 'nx_item_bases';
+
+  /// 강화 기록에 남기는 것이 늘면 올린다. 옛 기록은 날마다 다시 받는다 (2 = 샤타포스 파괴 감소·미라클 타임)
+  static const logVersion = 2;
 
   /// 부르는 간격 (개발 단계 1초 5번). 테스트에서 0으로
   Duration gap = const Duration(milliseconds: 260);
@@ -90,7 +94,7 @@ class MapleExtra {
     try {
       final j = read(_logKey);
       if (j != null) {
-        logDaysDone.addAll((j['days'] as List).cast<String>());
+        if (j['v'] == logVersion) logDaysDone.addAll((j['days'] as List).cast<String>());
         logs.addAll([for (final l in j['logs'] as List) UpgradeLog.fromJson(l as Map)]);
       }
     } catch (_) {
@@ -109,6 +113,12 @@ class MapleExtra {
       l.removeWhere((p) => p.date.compareTo(old) < 0);
     }
     read(_iconKey)?.forEach((k, v) => icons[k] = '$v');
+    read(_rebuyKey)?.forEach((k, v) => rebuys[k] = (v as num).toInt());
+    try {
+      read(_baseKey)?.forEach((k, v) => bases[k] = ItemBase.fromJson(k, (v as Map).cast<String, dynamic>()));
+    } catch (_) {
+      bases.clear();
+    }
     read(_dpsKey)?.forEach((k, v) {
       if (v is Map) _dps[k] = ('${v['d']}', (v['v'] as num?)?.toDouble());
     });
@@ -134,7 +144,8 @@ class MapleExtra {
     logError = null;
     _logsAt = null;
     _dps.clear();
-    for (final k in [_logKey, _dpsKey]) {
+    rebuys.clear();
+    for (final k in [_logKey, _dpsKey, _rebuyKey]) {
       _prefs.remove(k);
     }
   }
@@ -196,7 +207,7 @@ class MapleExtra {
         ..sort((a, b) => a.at.compareTo(b.at));
       logDaysDone.removeWhere((d) => d.compareTo(old) < 0);
       _logsAt = now;
-      _prefs.setString(_logKey, jsonEncode({'days': logDaysDone.toList(), 'logs': [for (final l in logs) l.toJson()]}));
+      _prefs.setString(_logKey, jsonEncode({'v': logVersion, 'days': logDaysDone.toList(), 'logs': [for (final l in logs) l.toJson()]}));
     } catch (_) {
       logError = '강화 기록을 읽지 못했어요.';
     } finally {
@@ -232,6 +243,34 @@ class MapleExtra {
     await all(a.cubeHistory, 'cube_history', (m) => UpgradeLog.potential(m, cube: true));
     return [for (final l in out.values) if (l.date == date) l];
   }
+
+  // ── 터졌을 때 다시 산 값 (직접 적음) ──
+
+  /// '2026-12|아이템' → 메소
+  final Map<String, int> rebuys = {};
+
+  static String rebuyKey(DateTime month, String item) => '${month.year}-${month.month.toString().padLeft(2, '0')}|$item';
+
+  void setRebuy(DateTime month, String item, int meso) {
+    meso > 0 ? rebuys[rebuyKey(month, item)] = meso : rebuys.remove(rebuyKey(month, item));
+    _prefs.setString(_rebuyKey, jsonEncode(rebuys));
+    changed();
+  }
+
+  // ── 아이템 메이커가 고를 장비 (내 장비와 표본에서 본 것) ──
+
+  final Map<String, ItemBase> bases = {};
+
+  /// 장비창 응답에서 기본 옵션을 모은다
+  void learnBases(Iterable<Map> items, {bool save = true}) {
+    for (final i in items) {
+      final b = ItemBase.fromNexon(i.cast<String, dynamic>());
+      if (b != null) bases[b.name] = b;
+    }
+    if (save) _saveBases();
+  }
+
+  void _saveBases() => _prefs.setString(_baseKey, jsonEncode({for (final b in bases.values) b.name: b.toJson()}));
 
   // ── 연무장 딜 ──
 
@@ -325,6 +364,7 @@ class MapleExtra {
       ..setString(_peerKey, jsonEncode({for (final e in peers.entries) if (e.value.isNotEmpty) e.key: peersToJson(e.value)}))
       ..setString(_peerStateKey, jsonEncode({for (final e in peerState.entries) e.key: e.value.toJson()}))
       ..setString(_iconKey, jsonEncode(icons));
+    _saveBases();
   }
 
   Future<void> _sample(MapleCharacter c, int want, int? cut) async {
@@ -427,7 +467,9 @@ class MapleExtra {
     final power = NexonApi.combatPower(await get(a.stat(ocid))) ?? 0;
     if (power <= 0) return null; // 오래 접속하지 않은 캐릭터
     final gear = <PeerItem>[];
-    for (final i in ((await get(a.itemEquipment(ocid)))['item_equipment'] as List? ?? []).whereType<Map>()) {
+    final worn = ((await get(a.itemEquipment(ocid)))['item_equipment'] as List? ?? []).whereType<Map>().toList();
+    learnBases(worn, save: false);
+    for (final i in worn) {
       final g = GearItem.fromNexon(i.cast<String, dynamic>());
       gear.add(PeerItem(g.slot, g.name, g.star, gradeRank(g.grade)));
       if (g.icon.isNotEmpty) icons[g.name] = g.icon;

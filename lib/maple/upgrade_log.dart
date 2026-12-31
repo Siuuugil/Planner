@@ -23,6 +23,9 @@ class UpgradeLog {
     this.discount = 0,
     this.guard = false,
     this.cube = false,
+    this.lessBoom = 0,
+    this.recoverOff = 0,
+    this.miracle = false,
   });
 
   final String id;
@@ -52,13 +55,22 @@ class UpgradeLog {
   /// 큐브를 쓴 것 (메소가 안 든다)
   final bool cube;
 
+  /// 샤타포스: 파괴 확률이 줄어든 비율, 흔적 복구 메소 할인율 0~1
+  final double lessBoom, recoverOff;
+
+  /// 미라클 타임 (잠재 등급 상승 확률 2배)
+  final bool miracle;
+
+  /// 스타포스 이벤트를 받은 것
+  bool get shine => discount > 0 || lessBoom > 0;
+
   String get date => '${at.year}-${at.month.toString().padLeft(2, '0')}-${at.day.toString().padLeft(2, '0')}';
   String get id2 => id.isEmpty ? '$at|$item|$from|$to' : id;
 
-  bool get gradeUp => _rank(toGrade) > _rank(fromGrade) && fromGrade != null;
+  bool get gradeUp => rankOf(toGrade) > rankOf(fromGrade) && fromGrade != null;
   bool get starUp => kind == UpgradeKind.star && !boom && (to ?? 0) > (from ?? 0);
 
-  static int _rank(String? g) => const {'레어': 1, '에픽': 2, '유니크': 3, '레전드리': 4}[g] ?? 0;
+  static int rankOf(String? g) => const {'레어': 1, '에픽': 2, '유니크': 3, '레전드리': 4}[g] ?? 0;
 
   static DateTime? _time(Object? v) {
     // '2026-12-16T21:03+09:00' → 한국 벽시계 그대로
@@ -78,10 +90,13 @@ class UpgradeLog {
     final from = (j['before_starforce_count'] as num?)?.toInt(), to = (j['after_starforce_count'] as num?)?.toInt();
     final item = '${j['target_item'] ?? ''}';
     if (at == null || from == null || to == null || item.isEmpty) return null;
-    var off = 0.0;
+    var off = 0.0, less = 0.0, recover = 0.0;
     for (final e in (j['starforce_event_list'] as List? ?? []).whereType<Map>()) {
       final range = {for (final m in RegExp(r'\d+').allMatches('${e['starforce_event_range'] ?? ''}')) int.parse(m[0]!)};
-      if (range.isEmpty || range.contains(from)) off = math.max(off, _rate(e['cost_discount_rate']));
+      if (range.isNotEmpty && !range.contains(from)) continue;
+      off = math.max(off, _rate(e['cost_discount_rate']));
+      less = math.max(less, _rate(e['destroy_decrease_rate']));
+      recover = math.max(recover, _rate(e['recovery_cost_discount_rate']));
     }
     final guard = '${j['destroy_defence'] ?? ''}'.replaceAll(' ', '');
     return UpgradeLog(
@@ -95,6 +110,8 @@ class UpgradeLog {
       boom: '${j['item_upgrade_result'] ?? ''}'.contains('파괴'),
       discount: off,
       guard: guard.contains('적용') && !guard.contains('미적용'),
+      lessBoom: less,
+      recoverOff: recover,
     );
   }
 
@@ -111,6 +128,7 @@ class UpgradeLog {
       return g.isEmpty ? null : g;
     }
 
+    final miracle = '${j['miracle_time_flag'] ?? ''}'.replaceAll(' ', '');
     final a = add ? 'additional_potential_option' : 'potential_option';
     return UpgradeLog(
       id: '${j['id'] ?? ''}',
@@ -122,6 +140,7 @@ class UpgradeLog {
       toGrade: grade('after_$a', '${a}_grade'),
       level: (j['item_level'] as num?)?.toInt() ?? 0,
       cube: cube,
+      miracle: miracle.contains('적용') && !miracle.contains('않') && !miracle.contains('미적용'),
     );
   }
 
@@ -140,6 +159,9 @@ class UpgradeLog {
         if (discount > 0) 'd': discount,
         if (guard) 'p': 1,
         if (cube) 'q': 1,
+        if (lessBoom > 0) 's': lessBoom,
+        if (recoverOff > 0) 'r': recoverOff,
+        if (miracle) 'm': 1,
       };
 
   factory UpgradeLog.fromJson(Map j) => UpgradeLog(
@@ -157,6 +179,9 @@ class UpgradeLog {
         discount: (j['d'] as num?)?.toDouble() ?? 0,
         guard: j['p'] == 1,
         cube: j['q'] == 1,
+        lessBoom: (j['s'] as num?)?.toDouble() ?? 0,
+        recoverOff: (j['r'] as num?)?.toDouble() ?? 0,
+        miracle: j['m'] == 1,
       );
 }
 
@@ -229,7 +254,7 @@ class UpgradeItem {
       return b == null || b <= a ? null : '$a → $b성';
     }
     final a = logs.first.fromGrade, b = logs.last.toGrade;
-    return a == null || b == null || UpgradeLog._rank(b) <= UpgradeLog._rank(a) ? null : '$a → $b';
+    return a == null || b == null || UpgradeLog.rankOf(b) <= UpgradeLog.rankOf(a) ? null : '$a → $b';
   }
 
   String get detail {

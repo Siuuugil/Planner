@@ -897,6 +897,11 @@ class AppStore extends ChangeNotifier {
           if (x.id == 'sym-${c.id}' || x.id.startsWith('sym-${c.id}-') || (!shared && x.charName == c.name)) x.id,
       };
       _removeChores(g, gone);
+      g.wishes.removeWhere((id, w) {
+        if (w['char'] != c.id) return false;
+        g.goals.removeWhere((x) => x.id == 'wish-$id');
+        return true;
+      });
       for (final goal in g.goals) {
         if (goal.autoCharId == c.id) goal.autoCharId = null;
       }

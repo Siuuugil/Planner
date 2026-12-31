@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game_planner/data/app_store.dart';
 import 'package:game_planner/main.dart';
+import 'package:game_planner/maple/maple_extra.dart';
 import 'package:game_planner/maple/maple_service.dart';
 import 'package:game_planner/maple/spec_up.dart';
 import 'package:game_planner/maple/upgrade_log.dart';
@@ -34,6 +35,34 @@ const _gear = [
   ('하의', '에테르넬 메이지팬츠', '유니크', 22),
 ];
 
+/// 넥슨 장비창·스탯 응답 모양 (메이커용)
+Map<String, dynamic> wornItem(String slot, String name, int level, int star, Map<String, Object> base,
+        {Map<String, Object> total = const {}, List<String> potential = const [], String? grade}) =>
+    {
+      'item_equipment_slot': slot,
+      'item_name': name,
+      'item_icon': '',
+      'starforce': '$star',
+      'item_base_option': {...base, 'base_equipment_level': level},
+      'item_total_option': total.isEmpty ? base : total,
+      'potential_option_grade': grade,
+      for (final (i, l) in potential.indexed) 'potential_option_${i + 1}': l,
+    };
+
+final wornItems = [
+  wornItem('귀고리', '에스텔라 이어링', 160, 17, {'int': '7', 'luk': '7', 'magic_power': '2'},
+      total: {'int': '73', 'luk': '73', 'magic_power': '23', 'attack_power': '21'}, potential: ['INT +9%', 'INT +6%'], grade: '유니크'),
+  wornItem('반지1', '여명의 가디언 엔젤 링', 160, 17, {'int': '5', 'luk': '5', 'magic_power': '2'}),
+  wornItem('펜던트', '도미네이터 펜던트', 140, 17, {'int': '20', 'luk': '20', 'magic_power': '3'}),
+];
+final wornStat = [
+  for (final (k, v) in [
+    ('INT', '60000'), ('LUK', '6000'), ('STR', '2000'), ('DEX', '2000'), ('마력', '7000'), ('공격력', '2000'), ('데미지', '80'), //
+    ('보스 몬스터 데미지', '400'), ('크리티컬 데미지', '100'), ('방어율 무시', '94'), ('전투력', '182000000'),
+  ])
+    {'stat_name': k, 'stat_value': v},
+];
+
 /// 끝나는 날(오늘부터 며칠 뒤)로 묶이는 이벤트들
 const eventRows = [('눈사람 만들기', 0), ('겨울 모험', 9), ('비밀금고', 9), ('출석 도장', 9), ('뷰티 익스프레스', 9), ('겨울 버닝', 9), ('길드 대회', 30)];
 
@@ -44,7 +73,7 @@ const _daily = ['[일일 퀘스트] 세르니움 조사', '[일일 퀘스트] �
 const _weekly = ['무릉도장', '주간 드래곤 퇴치', '헤이븐 주간 임무'];
 
 /// 넥슨 대신 답하는 가짜. [calls]에 부른 주소가 쌓인다
-Future<(AppStore, MapleService)> mapleFixture({bool stale = false, List<String>? calls, bool newRow = true}) async {
+Future<(AppStore, MapleService)> mapleFixture({bool stale = false, List<String>? calls, bool newRow = true, bool worn = false}) async {
   SharedPreferences.setMockInitialValues({'nexon_api_key': 'test-key', 'auto_event_schedules': true});
   await initializeDateFormatting('ko_KR');
   final prefs = await SharedPreferences.getInstance();
@@ -117,7 +146,7 @@ Future<(AppStore, MapleService)> mapleFixture({bool stale = false, List<String>?
       id: 's$i', at: DateTime(now.year, now.month, now.day, 0, i), char: '별빛숍', item: '에테르넬 메이지팬츠', kind: UpgradeKind.star, from: from, to: to, boom: boom);
   final logs = [for (var i = 0; i < 8; i++) star(i, 21, 21), star(8, 21, 22)];
   await prefs.setString('nx_upgrade_log',
-      jsonEncode({'days': [for (var k = 2; k <= 30; k++) day(k)], 'logs': [for (final l in logs) l.toJson()]}));
+      jsonEncode({'v': MapleExtra.logVersion, 'days': [for (var k = 2; k <= 30; k++) day(k)], 'logs': [for (final l in logs) l.toJson()]}));
 
   final maple = MapleService(store, prefs, proxy: () => (path, query, key) async {
         calls?.add(path);
@@ -129,6 +158,8 @@ Future<(AppStore, MapleService)> mapleFixture({bool stale = false, List<String>?
               {'id': l.id, 'date_create': '${l.at.toIso8601String().substring(0, 16)}+09:00', 'character_name': l.char, 'target_item': l.item, 'before_starforce_count': l.from, 'after_starforce_count': l.to, 'item_upgrade_result': '성공'},
           ]}));
         }
+        if (worn && path.contains('item-equipment')) return (200, jsonEncode({'item_equipment': wornItems}));
+        if (worn && path.endsWith('/stat')) return (200, jsonEncode({'final_stat': wornStat}));
         if (path.contains('event')) return (200, jsonEncode({'event_notice': _events()}));
         return (200, '{}');
       });
@@ -142,11 +173,11 @@ List<Map<String, dynamic>> _events() => [
 
 /// 앱을 켜고 메이플 탭까지 연다
 Future<(AppStore, MapleService)> openMaple(WidgetTester t,
-    {Size size = const Size(390, 2600), bool stale = false, List<String>? calls, String? seg, void Function(AppStore)? edit}) async {
+    {Size size = const Size(390, 2600), bool stale = false, List<String>? calls, String? seg, bool worn = false, void Function(AppStore)? edit}) async {
   t.view.devicePixelRatio = 1;
   t.view.physicalSize = size;
   addTearDown(t.view.reset);
-  final (store, maple) = (await t.runAsync(() => mapleFixture(stale: stale, calls: calls)))!;
+  final (store, maple) = (await t.runAsync(() => mapleFixture(stale: stale, calls: calls, worn: worn)))!;
   edit?.call(store);
   await t.pumpWidget(MapleScope(maple: maple, child: MyPlannerApp(store: store)));
   await t.pump(const Duration(milliseconds: 50));

@@ -89,6 +89,9 @@ class NexonApi {
   Future<Map<String, dynamic>> itemEquipment(String ocid) =>
       _get('/character/item-equipment', {'ocid': ocid});
 
+  /// 세트 효과 {set_effect: [{set_name, total_set_count, set_option_full: [{set_count, set_option}]}]}
+  Future<Map<String, dynamic>> setEffect(String ocid) => _get('/character/set-effect', {'ocid': ocid});
+
   /// 장착 심볼 {symbol: [{symbol_name, symbol_level, symbol_growth_count, symbol_require_growth_count, ...}]}
   Future<Map<String, dynamic>> symbolEquipment(String ocid) =>
       _get('/character/symbol-equipment', {'ocid': ocid});

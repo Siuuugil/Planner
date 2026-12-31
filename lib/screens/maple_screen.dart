@@ -18,6 +18,7 @@ import 'maple_api_sections.dart';
 import 'maple_book.dart';
 import 'maple_boss.dart';
 import 'maple_day.dart';
+import 'maple_maker.dart';
 import 'maple_spec.dart';
 import 'score_section.dart';
 import 'settings_screen.dart';
@@ -133,7 +134,7 @@ class _MapleScreenState extends State<MapleScreen> {
             )
           : null,
       wall: WallCard(v),
-      up: UpSection(v),
+      up: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [UpSection(v), WishSection(v)]),
       peer: PeerSection(v),
       gear: GearSection(v),
       grow: GrowSection(v, onBook: () => _openBook(context)),

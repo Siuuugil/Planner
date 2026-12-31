@@ -58,6 +58,9 @@ class MapleService extends ChangeNotifier {
   final Map<String, Map<String, dynamic>> equipmentCache = {};
   final Map<String, Map<String, dynamic>> statCache = {};
 
+  /// 세트 효과 (캐릭터 id → 넥슨 응답). 장비를 받을 때 같이 받는다
+  final Map<String, Map<String, dynamic>> setCache = {};
+
   bool get hasKey => _key.isNotEmpty;
   String get key => _key;
 
@@ -676,6 +679,8 @@ class MapleService extends ChangeNotifier {
     if (!force && equipmentCache[c.id] != null) return equipmentCache[c.id]!;
     final e = await _api().itemEquipment(c.ocid);
     equipmentCache[c.id] = e;
+    setCache.remove(c.id);
+    extra.learnBases((e['item_equipment'] as List? ?? []).whereType<Map>());
     // 장비 요약을 캐릭터에 저장 (스펙업 체크·AI 코치용, 동기화됨)
     final items = (e['item_equipment'] as List? ?? []).whereType<Map>();
     final saved = store.characterById(c.id);
@@ -687,6 +692,31 @@ class MapleService extends ChangeNotifier {
     }
     notifyListeners();
     return e;
+  }
+
+  /// 아이템 메이커가 쓰는 장비창·스탯·세트 효과를 한꺼번에. 세트 효과를 못 받으면 장비 이름으로 센다
+  Future<void> loadMaker(MapleCharacter c, {bool force = false}) async {
+    await equipment(c, force: force);
+    await stat(c, force: force);
+    if (setCache[c.id] != null) return;
+    try {
+      setCache[c.id] = await _api().setEffect(c.ocid);
+    } on NexonApiException {
+      setCache[c.id] = const {};
+    }
+    notifyListeners();
+  }
+
+  /// 지금 하는 이벤트 가운데 제목에 샤이닝 스타포스·미라클 타임이 적힌 것
+  ({bool shine, bool miracle}) eventNow(DateTime now) {
+    final on = [
+      for (final e in events)
+        if ((e.start == null || !e.start!.isAfter(now)) && (e.end == null || e.end!.isAfter(now))) e.title.replaceAll(' ', ''),
+    ];
+    return (
+      shine: on.any((t) => t.contains('샤이닝스타포스') || t.contains('샤타포스')),
+      miracle: on.any((t) => t.contains('미라클타임') || t.contains('미라클데이')),
+    );
   }
 
   Future<Map<String, dynamic>> stat(MapleCharacter c, {bool force = false}) async {

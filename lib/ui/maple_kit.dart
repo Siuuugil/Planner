@@ -411,6 +411,13 @@ String wonText(num meso) {
   return t.isEmpty ? '0' : t;
 }
 
+/// 손익의 메소: 억은 소수 한 자리 ('118.5억', '3억', '4,250만')
+String eokText(num meso) {
+  if (meso.abs() < 100000000) return wonText(meso.abs());
+  final t = NumberFormat('#,##0.0').format(meso.abs() / 100000000);
+  return '${t.endsWith('.0') ? t.substring(0, t.length - 2) : t}억';
+}
+
 /// 'yyyy-MM-dd' → '12월 26일'
 String dayText(String date) => DateFormat('M월 d일').format(DateTime.parse(date));
 
@@ -527,10 +534,11 @@ class LeadText extends StatelessWidget {
 
 /// 폰: 뒤로 단추와 제목이 있는 밀어 넣은 화면
 class MaplePage extends StatelessWidget {
-  const MaplePage({super.key, required this.title, required this.children});
+  const MaplePage({super.key, required this.title, required this.children, this.maxWidth = 720});
 
   final String title;
   final List<Widget> children;
+  final double maxWidth;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -538,7 +546,7 @@ class MaplePage extends StatelessWidget {
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
+              constraints: BoxConstraints(maxWidth: maxWidth),
               child: Column(children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(10, 14, 10, 8),

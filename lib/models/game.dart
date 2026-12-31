@@ -421,8 +421,10 @@ class Game {
     Map<String, EventStar>? stars,
     Map<String, int>? picks,
     Map<String, String>? itemPriceDates,
+    Map<String, Map<String, dynamic>>? wishes,
     Map<String, dynamic>? extra,
   })  : walls = walls ?? {},
+        wishes = wishes ?? {},
         stars = stars ?? {},
         picks = picks ?? {},
         itemPriceDates = itemPriceDates ?? {},
@@ -499,13 +501,16 @@ class Game {
   /// [itemPrices]를 적은 날 (이름 → 'yyyy-MM-dd')
   final Map<String, String> itemPriceDates;
 
+  /// 살 아이템 (id → 아이템 메이커가 만든 것, 모양은 `lib/maple/item_maker.dart`의 [MadeItem.toJson])
+  final Map<String, Map<String, dynamic>> wishes;
+
   /// 이 버전이 모르는 필드 (새 버전이 넣은 것). 그대로 다시 저장한다
   final Map<String, dynamic> extra;
 
   static const _known = {
     'id', 'name', 'colorValue', 'resetHour', 'weeklyResetWeekday', 'goals', 'chores', 'bosses', 'crystalWeeks', 'itemPrices',
     'choreTiers', 'crystalSpent', 'charWorlds', 'eosRate', 'mainMesoPrice', 'eosMesoPrice', 'mapleRev', 'walls', 'stars',
-    'picks', 'itemPriceDates', //
+    'picks', 'itemPriceDates', 'wishes', //
   };
 
   /// 옛 버전이 저장한 행이면 그 버전이 모르는 값을 [mine]에서 이어받는다
@@ -517,6 +522,7 @@ class Game {
     stars.addAll(mine.stars);
     picks.addAll(mine.picks);
     itemPriceDates.addAll(mine.itemPriceDates);
+    if (!row.containsKey('wishes')) wishes.addAll(mine.wishes);
     for (final e in mine.extra.entries) {
       extra.putIfAbsent(e.key, () => e.value);
     }
@@ -546,6 +552,7 @@ class Game {
     final since = _crystalSince();
     crystalSpent.add(CrystalSpend(since: since, amount: (g.current - g.start).round()));
     goals.remove(g);
+    if (g.id.startsWith('wish-')) wishes.remove(g.id.substring(5));
   }
 
   /// 메소 목표 저금이 시작된 주: 가장 먼저 만든 목표의 시작 주
@@ -814,6 +821,7 @@ class Game {
         if (stars.isNotEmpty) 'stars': stars.map((k, v) => MapEntry(k, v.toJson())),
         if (picks.isNotEmpty) 'picks': picks,
         if (itemPriceDates.isNotEmpty) 'itemPriceDates': itemPriceDates,
+        if (wishes.isNotEmpty) 'wishes': wishes,
       };
 
   factory Game.fromJson(Map<String, dynamic> j) => Game(
@@ -852,6 +860,10 @@ class Game {
         },
         picks: (j['picks'] as Map? ?? {}).map((k, v) => MapEntry('$k', (v as num).toInt())),
         itemPriceDates: (j['itemPriceDates'] as Map? ?? {}).map((k, v) => MapEntry('$k', '$v')),
+        wishes: {
+          for (final e in (j['wishes'] as Map? ?? {}).entries)
+            if (e.value is Map) '${e.key}': (e.value as Map).cast<String, dynamic>(),
+        },
         extra: {for (final e in j.entries) if (!_known.contains(e.key)) e.key: e.value},
       );
 }

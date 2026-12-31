@@ -66,6 +66,28 @@ void main() {
       expect(a.byStar, [(20, 2, 1)]);
     });
 
+    test('터진 채로 두면 잃은 별을 되돌릴 값까지 손해다', () {
+      final i = luck([star(22, 12, boom: true)]).items.single;
+      expect(i.spent, starCost(200, 22));
+      expect(i.lost, closeTo(starRecover(200, 22), 1));
+      expect(i.net, closeTo(-(i.spent + i.lost), 1));
+      expect(luck([star(22, 12, boom: true)]).net, closeTo(i.net, 1));
+      // 12성부터 다시 올리는 중이어도 처음 별에 못 돌아왔으면 손해
+      final again = luck([star(18, 12, boom: true), star(12, 13)]).items.single;
+      expect(again.lost, greaterThan(0));
+      expect(again.spares, 1);
+      // 되돌린 뒤에는 쓴 메소로 옮겨 간다
+      final back = luck([star(22, 12, boom: true), star(22, 22)]).items.single;
+      expect(back.lost, closeTo(0, 1));
+      expect((back.recovered, back.spares), (starRecover(200, 22), 4));
+    });
+
+    test('아스트라 보조무기는 복구할 때 메소를 더 낸다', () {
+      final i = luck([star(21, 12, boom: true, item: '아스트라 매직 마커'), star(21, 22, item: '아스트라 매직 마커')]).items.single;
+      expect(i.recovered, starRecover(200, 21) + 2000000000);
+      expect(i.spares, 1);
+    });
+
     test('레전드리에서 돌린 것과 큐브는 운에서 뺀다', () {
       final l = luck([pot('유니크', '레전드리'), pot('레전드리', '레전드리'), pot('유니크', '유니크', cube: true)]);
       expect(l.items.single.counted, 1);

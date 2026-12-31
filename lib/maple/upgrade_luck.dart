@@ -61,14 +61,20 @@ int starBack(int star) => math.min(star, 22);
 int starRecover(int level, int star) =>
     star < 15 ? 0 : (starCost(level, starBack(star)) * _recover[starBack(star) - 15]).round();
 
+/// 아스트라 보조무기를 원래 별로 복구할 때 더 내는 메소 (넥슨 2026-03-19 공지, 이벤트 할인 없음)
+int astraExtra(int star) => switch (starBack(star)) { < 19 => 0, < 21 => 1000000000, 21 => 2000000000, _ => 3000000000 };
+
+/// 원래 별로 복구할 때 드는 같은 장비 수
+int recoverSpares(int star, {bool astra = false}) => astra ? 1 : switch (starBack(star)) { < 19 => 1, < 21 => 2, 21 => 3, _ => 4 };
+
 /// 별마다 다음 별까지 가는 데 드는 평균 메소와 파괴 횟수. 터지면 별마다 흔적 복구와 12성부터 다시 올리기 가운데 싼 쪽으로
 /// 한다. [low]를 주면 한 가지로만 하고, [spare]는 터질 때마다 드는 장비값이다
 class StarPlan {
-  StarPlan(this.level, int top, StarRule Function(int star) ruleOf, {bool? low, double spare = 0}) {
+  StarPlan(this.level, int top, StarRule Function(int star) ruleOf, {bool? low, double spare = 0, this.astra = false}) {
     for (var s = 0; s < top; s++) {
       final r = rules[s] = ruleOf(s), b = r.boom(s);
       (double, double) from(int back, double fix) => (fix + _sum(meso, back, s), 1 + _sum(boom, back, s));
-      final a = from(starBack(s), r.recover(level, s).toDouble()), z = from(math.min(s, 12), 0);
+      final a = from(starBack(s), fix(s)), z = from(math.min(s, 12), 0);
       final useLow = s >= 15 && (low ?? z.$1 + z.$2 * spare < a.$1 + a.$2 * spare);
       lows.add(useLow);
       final (again, booms) = useLow ? z : a;
@@ -79,7 +85,11 @@ class StarPlan {
   }
 
   final int level;
+  final bool astra;
   final Map<int, StarRule> rules = {};
+
+  /// 이 별에서 터졌을 때 원래 별로 복구하는 메소
+  double fix(int star) => (rules[star]!.recover(level, star) + (astra ? astraExtra(star) : 0)).toDouble();
 
   /// 이 별에서 터지면 12성부터 다시 올리는지
   final List<bool> lows = [];
@@ -107,7 +117,7 @@ class StarPlan {
         s++;
       } else if (x < up + rule.boom(s)) {
         booms++;
-        if (!lows[s]) spent += rule.recover(level, s);
+        if (!lows[s]) spent += fix(s);
         s = back(s);
       }
     }
@@ -165,6 +175,12 @@ class LuckItem {
   /// 쓴 메소, 여기까지 오는 데 보통 드는 메소, 그 가운데 복구에 쓴 것
   double spent = 0, expected = 0, recovered = 0;
 
+  /// 터져서 잃은 별을 되돌리는 데 드는 값. 아직 안 쓴 메소라 [spent]와 따로 두지만 손해에는 들어간다
+  double lost = 0;
+
+  /// 복구하는 데 쓴 같은 장비 수
+  int spares = 0;
+
   /// 보통 이만큼 터진다
   double expectedBooms = 0;
 
@@ -185,7 +201,7 @@ class LuckItem {
   int get miracles => logs.where((l) => l.miracle).length;
 
   /// 0보다 크면 이득
-  double get net => expected - spent;
+  double get net => expected - spent - lost;
   double? get rate => expected > 0 ? net / expected : null;
 
   /// 앞뒤가 달라진 것: '17 → 22성', '유니크 → 레전드리'
@@ -245,7 +261,8 @@ class UpgradeLuck {
   double get recovered => items.fold(0, (a, i) => a + i.recovered);
   double get saved => items.fold(0, (a, i) => a + i.saved);
   int get rollingMeso => [...items, ...skipped].fold(0, (a, i) => a + i.rollingMeso);
-  double get net => expected - spent;
+  double get lost => items.fold(0, (a, i) => a + i.lost);
+  double get net => expected - spent - lost;
   double? get rate => expected > 0 ? net / expected : null;
   Iterable<LuckItem> of(UpgradeKind k) => [...items, ...skipped].where((i) => i.kind == k);
 
@@ -272,7 +289,7 @@ class UpgradeLuck {
 
   static void _stars(LuckItem i, int level, int rebuy) {
     // 같은 이름의 장비가 여러 개일 수 있어서, 앞 기록과 이어지는 것끼리 한 줄기로 묶는다
-    final runs = <_Run>[];
+    final runs = <_Run>[], astra = i.item.startsWith('아스트라');
     for (final l in i.logs) {
       final from = l.from!;
       if (from >= maxStar) continue;
@@ -282,8 +299,9 @@ class UpgradeLuck {
           .firstOrNull;
       if (run == null) {
         runs.add(run = _Run(from));
-      } else if (run.broken != null && from != 12) {
-        run.direct.add(run.logs.last);
+      } else if (run.broken != null) {
+        i.spares += from == 12 ? 1 : recoverSpares(run.broken!, astra: astra);
+        if (from != 12) run.direct.add(run.logs.last);
       }
       run
         ..logs.add(l)
@@ -301,28 +319,31 @@ class UpgradeLuck {
       }
       final usual = _most([for (final l in run.logs) StarRule.of(l)])!;
       StarRule ruleOf(int s) => ruleAt[s] ?? usual;
-      final plan = StarPlan(level, run.goal, ruleOf, spare: each);
+      final plan = StarPlan(level, run.goal, ruleOf, spare: each, astra: astra);
       var paid = 0.0;
       for (final l in run.logs) {
         paid += StarRule.of(l).cost(level, l.from!);
         i.saved += StarRule(guard: l.guard).cost(level, l.from!) - StarRule.of(l).cost(level, l.from!);
       }
       for (final l in run.direct) {
-        final v = StarRule.of(l).recover(level, l.from!);
+        final more = astra ? astraExtra(l.from!) : 0, v = StarRule.of(l).recover(level, l.from!) + more;
         paid += v;
         i.recovered += v;
-        i.saved += starRecover(level, l.from!) - v;
+        i.saved += starRecover(level, l.from!) + more - v;
       }
       // 아직 목표 별에 못 갔으면 남은 길의 평균을 양쪽에서 같이 본다
       final at = run.broken == null ? run.cur : plan.back(run.broken!);
-      final fix = run.broken == null || plan.lows[run.broken!] ? 0.0 : ruleOf(run.broken!).recover(level, run.broken!).toDouble();
+      final fix = run.broken == null || plan.lows[run.broken!] ? 0.0 : plan.fix(run.broken!);
       final left = fix + plan.mesoOf(at, run.goal), leftBooms = plan.boomOf(at, run.goal);
       final all = plan.mesoOf(run.start, run.goal), allBooms = plan.boomOf(run.start, run.goal);
+      // 시작한 때보다 갈 길이 멀어졌으면 그만큼 잃은 것이다
+      final gone = all - left + (allBooms - leftBooms) * each;
       i
         ..counted += run.logs.length
         ..spent += paid
-        ..expected += all - left + (allBooms - leftBooms) * each
-        ..expectedBooms += allBooms - leftBooms
+        ..expected += math.max(0, gone)
+        ..lost += math.max(0, -gone)
+        ..expectedBooms += math.max(0, allBooms - leftBooms)
         .._mine += paid + left + leftBooms * each
         .._steps += _tries(plan, run.start, run.goal)
         .._rolls.add((r) {
@@ -332,9 +353,7 @@ class UpgradeLuck {
     }
     i
       ..spent += i.rebuy
-      .._mine += i.rebuy
-      ..expected = math.max(0, i.expected)
-      ..expectedBooms = math.max(0, i.expectedBooms);
+      .._mine += i.rebuy;
   }
 
   static double _tries(StarPlan p, int from, int to) {

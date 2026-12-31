@@ -131,7 +131,7 @@ class _BookBodyState extends State<BookBody> {
                 const SizedBox(height: 3),
                 KeepWords(
                   status ??
-                      '${rate == null ? '' : '기대값보다 ${(rate.abs() * 100).round()}% ${good ? '덜' : '더'} 썼어요. '}메소는 앱이 어림한 값이에요.',
+                      '${rate == null ? '' : '기대값보다 ${(rate.abs() * 100).round()}% ${good ? '덜' : '더'} 썼어요. '}${luck.lost > 0 ? '터져서 되돌릴 값 ${eokText(luck.lost)}도 손해에 넣었어요. ' : ''}메소는 앱이 어림한 값이에요.',
                   style: mapleText(13, _w5, Ui.subtext),
                 ),
               ]),
@@ -301,7 +301,7 @@ class _LuckRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final good = i.net >= 0, color = good ? Ui.green : Ui.red, rate = i.rate;
-    final top = i.spent > i.expected ? i.spent : i.expected;
+    final top = [i.spent, i.expected, i.lost].reduce((a, b) => a > b ? a : b);
     Widget line(String name, double v, Color c) => Row(spacing: 8, children: [
           SizedBox(width: 50, child: Text(name, style: mapleText(12.5, _w6, Ui.subtext))),
           Expanded(child: _Bar(top <= 0 ? 0 : v / top, c, height: 8)),
@@ -333,6 +333,7 @@ class _LuckRow extends StatelessWidget {
           ]),
           const SizedBox(height: 8),
           line('쓴 것', i.spent, color),
+          if (i.lost > 0) line('되돌릴', i.lost, Ui.red),
           line('기대값', i.expected, Color.lerp(Ui.field, Ui.subtext, 0.4)!),
         ]),
       ),
@@ -389,8 +390,8 @@ class _LuckDetailScreenState extends State<LuckDetailScreen> {
           Text.rich(
             TextSpan(children: [
               TextSpan(text: KeepWords.join(goal)),
-              TextSpan(text: KeepWords.join('${eokText(i.net)} ${good ? '덜' : '더'}'), style: TextStyle(color: tone)),
-              TextSpan(text: KeepWords.join(' 썼어요')),
+              TextSpan(text: KeepWords.join(i.lost > 0 ? '${eokText(i.net)} 손해' : '${eokText(i.net)} ${good ? '덜' : '더'}'), style: TextStyle(color: tone)),
+              TextSpan(text: KeepWords.join(i.lost > 0 ? '예요' : ' 썼어요')),
             ]),
             style: LeadText.style,
           ),
@@ -407,6 +408,7 @@ class _LuckDetailScreenState extends State<LuckDetailScreen> {
         if (i.recovered > 0) _InfoRow('그중 흔적 복구', eokText(i.recovered)),
         if (i.rebuy > 0) _InfoRow('그중 다시 산 값', eokText(i.rebuy)),
         _InfoRow('쓴 메소', eokText(i.spent)),
+        if (i.lost > 0) _InfoRow('터져서 되돌릴 값', eokText(i.lost), color: Ui.red),
         _InfoRow('기대값', eokText(i.expected)),
         _InfoRow(good ? '이득' : '손해', '${eokText(i.net)}${rate == null ? '' : ' · ${(rate.abs() * 100).round()}%'}', color: tone),
       ]),
@@ -415,7 +417,7 @@ class _LuckDetailScreenState extends State<LuckDetailScreen> {
         const SectionHead('터졌을 때 다시 산 값'),
         MapleCard(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14), children: [
           Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            KeepWords('흔적을 복구하느라 산 장비값은 넥슨 기록에 없어서 직접 적어요. 적으면 쓴 메소와 기대값에 같이 들어가요.',
+            KeepWords('흔적을 복구하느라 산 장비값은 넥슨 기록에 없어서 직접 적어요.${i.spares > 0 ? ' 이번에는 같은 장비가 ${i.spares}개 들었어요.' : ''} 적으면 쓴 메소와 기대값에 같이 들어가요.',
                 style: mapleText(13, _w5, Ui.subtext)),
             const SizedBox(height: 8),
             Row(spacing: 8, children: [

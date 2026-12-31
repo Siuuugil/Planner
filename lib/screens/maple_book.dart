@@ -124,7 +124,7 @@ class _BookBodyState extends State<BookBody> {
                   TextSpan(children: [
                     TextSpan(text: KeepWords.join('$name 강화는 ')),
                     TextSpan(text: KeepWords.join('${eokText(luck.net)} ${good ? '이득' : '손해'}'), style: TextStyle(color: tone)),
-                    TextSpan(text: KeepWords.join('${good ? '이에요' : '예요'}')),
+                    TextSpan(text: KeepWords.join(good ? '이에요' : '예요')),
                   ]),
                   style: LeadText.style,
                 ),

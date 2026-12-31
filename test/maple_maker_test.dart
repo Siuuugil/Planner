@@ -167,7 +167,8 @@ void main() {
       final i = MadeItem.fromWorn('x', 'c0', wornItems[0])..price = 4500000000;
       final g = Game(id: 'g', name: '메이플스토리')..wishes['x'] = i.toJson();
       final back = MadeItem.fromJson('x', Game.fromJson(g.toJson()).wishes['x']!);
-      expect((back.name, back.star, back.price, back.lines, back.grade), ('에스텔라 이어링', 17, 4500000000, ['INT +9%', 'INT +6%', ''], '유니크'));
+      expect((back.name, back.star, back.price, back.grade), ('에스텔라 이어링', 17, 4500000000, '유니크'));
+      expect(back.lines, ['INT +9%', 'INT +6%', '']);
       expect(back.base, i.base);
     });
   });

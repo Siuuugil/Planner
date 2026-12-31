@@ -830,7 +830,7 @@ class _WishScreenState extends State<WishScreen> with _SpecLoader {
     ]);
   }
 
-  Widget _row(AppStore store, MadeItem i, MySpec? spec, int defense, VoidCallback onEdit) {
+  Widget _row(AppStore store, MadeItem i, MySpec? spec, List<int> defense, VoidCallback onEdit) {
     final gain = spec?.swap([i], defense: defense).damage;
     return Row(children: [
       MapleCheck(on: i.on, label: '${_title(i)} 고르기', onTap: () => flipWish(store, i)),

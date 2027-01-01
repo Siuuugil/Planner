@@ -159,7 +159,7 @@ class _ChoreTabState extends State<ChoreTab> {
     final store = StoreScope.of(context);
     final now = _now;
     final g = store.findMapleGame();
-    final chars = store.characters;
+    final chars = store.activeCharacters;
     final cols = charCols(chars);
     final rows = g == null ? const <ChoreRow>[] : _rows(g, chars);
     final must = [for (final r in rows) if (r.tier == ChoreTier.must) r];
@@ -206,7 +206,7 @@ class _ChoreTabState extends State<ChoreTab> {
     // 캐릭터 없이 쓸 때: 공통 숙제를 한 열로
     final solo = MapleCharacter(id: '', name: '공통', ocid: '');
     final copy = Game(id: g.id, name: g.name, choreTiers: g.choreTiers, chores: [
-      for (final c in g.chores)
+      for (final c in g.activeChores)
         if (!c.isBoss) Chore(id: c.id, title: c.title, period: c.period, lastDone: c.lastDone, charName: '공통'),
     ]);
     final real = {for (final c in g.chores) c.id: c};
@@ -228,7 +228,7 @@ class _ChoreTabState extends State<ChoreTab> {
     final daily = _next(base, ChorePeriod.daily, now), weekly = _next(base, ChorePeriod.weekly, now);
     final same = daily == weekly;
     final n = same ? d + w : d;
-    final boss = g?.chores.where((c) => c.isBoss && !g.isMonthly(c)).toList() ?? [];
+    final boss = g?.activeChores.where((c) => c.isBoss && !g.isMonthly(c)).toList() ?? [];
     final bossLeft = boss.where((c) => !g!.isChoreDone(c, now)).length;
     final time = _leftTime(daily.difference(now));
     final bossText = boss.isEmpty ? '' : (bossLeft == 0 ? '보스는 다 잡았어요.' : '보스는 $bossLeft마리 남았어요.');
@@ -729,7 +729,7 @@ Future<void> showRowChores(BuildContext context, Game game, ChoreRow row) => sho
 /// 공통 숙제를 고른 캐릭터들 것으로 나눈다
 Future<void> splitCommonChores(BuildContext context, Game g, List<Chore> common) async {
   final store = StoreScope.read(context);
-  final names = {for (final c in store.characters) c.name};
+  final names = {for (final c in store.activeCharacters) c.name};
   final chosen = {...names};
   final ok = await showDialog<bool>(
     context: context,
@@ -788,7 +788,7 @@ class ChoreSortBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context), maple = MapleScope.of(context);
     final now = (clock ?? DateTime.now)();
-    final g = store.findMapleGame(), chars = store.characters;
+    final g = store.findMapleGame(), chars = store.activeCharacters;
     final rows = g == null
         ? const <ChoreRow>[]
         : chars.isEmpty

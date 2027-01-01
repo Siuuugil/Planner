@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 
 import '../data/app_store.dart';
+import '../data/maple_stats.dart';
 import '../maple/chore_rows.dart';
 import '../models/game.dart';
 import '../models/maple_character.dart' show specUpAdvice;
@@ -41,11 +42,11 @@ String plannerContext(AppStore store, DateTime now) {
   if (!hide) {
     String named(ChoreCell c) => c.charName == null || c.name.contains(c.charName!) ? c.name : '${c.name}(${c.charName})';
     for (final g in store.games) {
-      final cells = choreCells(g, store.characters).where((c) => !c.done(g, now));
+      final cells = choreCells(g, store.activeCharacters).where((c) => !c.done(g, now));
       final daily = cells.where((c) => c.period == ChorePeriod.daily);
       final weekly = cells.where((c) => c.period == ChorePeriod.weekly);
-      final boss = g.chores.where((c) => c.isBoss && !g.isMonthly(c) && !g.isChoreDone(c, now)).toList();
-      final monthlyBoss = g.chores.where((c) => g.isMonthly(c) && !g.isChoreDone(c, now)).toList();
+      final boss = g.activeChores.where((c) => c.isBoss && !g.isMonthly(c) && !g.isChoreDone(c, now)).toList();
+      final monthlyBoss = g.activeChores.where((c) => g.isMonthly(c) && !g.isChoreDone(c, now)).toList();
       if (daily.isEmpty && weekly.isEmpty && boss.isEmpty && monthlyBoss.isEmpty) continue;
       final start = g.periodStart(ChorePeriod.weekly, now);
       final reset = DateTime(start.year, start.month, start.day + 7, g.resetHour);
@@ -78,9 +79,9 @@ double? levelPerDay(List<({String date, double progress})> history) {
 String mapleContext(AppStore store, DateTime now) {
   final b = StringBuffer();
   b.writeln('[캐릭터]');
-  if (store.characters.isEmpty) b.writeln('- 등록된 캐릭터 없음');
+  if (store.activeCharacters.isEmpty) b.writeln('- 등록된 캐릭터 없음');
   final rates = <String, double?>{};
-  for (final c in store.characters) {
+  for (final c in store.activeCharacters) {
     final rate = levelPerDay([for (final h in c.history) (date: h.date, progress: h.levelProgress)]);
     rates[c.id] = rate;
     final cps = c.history.where((h) => h.combatPower != null).toList();
@@ -111,8 +112,8 @@ String mapleContext(AppStore store, DateTime now) {
   }
 
   for (final g in store.games) {
-    final income = g.weekIncome;
-    final boss = g.chores.where((c) => c.isBoss).toList();
+    final income = incomeTotals(store, g, now);
+    final boss = g.activeChores.where((c) => c.isBoss).toList();
     if (boss.isEmpty && income.isEmpty && g.goals.isEmpty) continue;
     b.writeln('\n[${g.name} 결정석]');
     final key = g.weekKey(now);
@@ -120,7 +121,7 @@ String mapleContext(AppStore store, DateTime now) {
     b.writeln('- 이번 주 (주간 보스만): ${koreanNumber(income[key] ?? 0)} / 예상 ${koreanNumber(expected)} 메소');
     final monthly = boss.where(g.isMonthly).toList();
     if (monthly.isNotEmpty) {
-      b.writeln('- 월간 보스 (주간 수익·판매 한도와 별개, 매월 1일 초기화): 이번 달 ${koreanNumber(g.crystalMonthly[g.monthKey(now)] ?? 0)} / '
+      b.writeln('- 월간 보스 (주간 수익·판매 한도와 별개, 매월 1일 초기화): 이번 달 ${koreanNumber(incomeTotals(store, g, now, monthly: true)[g.monthKey(now)] ?? 0)} / '
           '예상 ${koreanNumber(monthly.fold<int>(0, (a, c) => a + g.bossIncome(c)))} 메소');
     }
     final past = (income.entries.where((e) => e.key.compareTo(key) < 0).toList()..sort((a, c) => a.key.compareTo(c.key)));

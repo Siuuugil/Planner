@@ -189,7 +189,7 @@ List<ChoreRow> buildChoreRows(Game g, List<MapleCharacter> chars,
 /// 캐릭터가 안 정해졌거나 목록에 없는 이름의 숙제 (한 번 체크하면 끝)
 List<Chore> commonChores(Game g, List<MapleCharacter> chars) {
   final names = {for (final c in chars) c.name};
-  return g.chores.where((c) => !c.isBoss && !names.contains(c.charName)).toList();
+  return g.activeChores.where((c) => !c.isBoss && !names.contains(c.charName)).toList();
 }
 
 /// 알림·위젯·오늘 화면이 세는 숙제 한 칸
@@ -199,7 +199,7 @@ typedef ChoreCell = ({String name, String? charName, ChorePeriod period, List<Ch
 List<ChoreCell> choreCells(Game g, List<MapleCharacter> chars) {
   if (!g.name.contains('메이플')) {
     return [
-      for (final c in g.chores)
+      for (final c in g.activeChores)
         if (!c.isBoss) (name: c.title, charName: c.charName, period: c.period, chores: [c]),
     ];
   }

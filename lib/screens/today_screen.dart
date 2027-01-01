@@ -259,7 +259,7 @@ class _DayCard extends StatelessWidget {
     int? bossLeft;
     if (!store.hideGames) {
       final g = store.crystalGame();
-      final boss = g?.chores.where((c) => c.isBoss && !g.isMonthly(c)).toList() ?? [];
+      final boss = g?.activeChores.where((c) => c.isBoss && !g.isMonthly(c)).toList() ?? [];
       if (boss.isNotEmpty) bossLeft = boss.where((c) => !g!.isChoreDone(c, now)).length;
     }
     return Container(

@@ -381,7 +381,7 @@ class UpSection extends StatelessWidget {
     int price(SpecUp u) => u.kind == UpKind.free ? 0 : g?.itemPrices[priceName(u)] ?? 0;
     final sum = v.picked.fold(0, (a, u) => a + price(u));
     final none = v.picked.where((u) => u.kind != UpKind.free && price(u) == 0).length;
-    final weekly = g == null ? 0 : BossWeekData(g, v.store.characters, DateTime.now()).total();
+    final weekly = g == null ? 0 : BossWeekData(g, v.store.activeCharacters, DateTime.now()).total();
     final weeks = sum == 0 || weekly == 0 ? null : (sum / weekly).ceil();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SizedBox(height: 20),

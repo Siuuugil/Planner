@@ -124,7 +124,7 @@ List<Map<String, String>> widgetItems(AppStore store, DateTime now, {int max = 4
   ];
   if (!store.hideGames) {
     for (final Game g in store.games) {
-      for (final c in choreCells(g, store.characters)) {
+      for (final c in choreCells(g, store.activeCharacters)) {
         final left = c.left(g, now).toList();
         if (left.isEmpty) continue;
         out.add({
@@ -146,8 +146,8 @@ List<Map<String, String>> widgetItems(AppStore store, DateTime now, {int max = 4
   var chores = 0;
   if (!hide) {
     for (final g in store.games) {
-      chores += choreCells(g, store.characters).where((c) => !c.done(g, now)).length +
-          g.chores.where((c) => c.isBoss && !g.isMonthly(c) && !g.isChoreDone(c, now)).length;
+      chores += choreCells(g, store.activeCharacters).where((c) => !c.done(g, now)).length +
+          g.activeChores.where((c) => c.isBoss && !g.isMonthly(c) && !g.isChoreDone(c, now)).length;
     }
   }
   final title = [

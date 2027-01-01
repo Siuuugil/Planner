@@ -376,7 +376,7 @@ class _ChoreEditorState extends State<_ChoreEditor> {
                 decoration: const InputDecoration(labelText: '캐릭터'),
                 items: [
                   const DropdownMenuItem(value: null, child: Text('모든 캐릭터 공통')),
-                  for (final n in {for (final c in StoreScope.read(context).characters) c.name, ?_char})
+                  for (final n in {for (final c in StoreScope.read(context).activeCharacters) c.name, ?_char})
                     DropdownMenuItem(value: n, child: Text(n)),
                 ],
                 onChanged: (v) => setState(() => _char = v),

@@ -56,9 +56,9 @@ class CrystalHeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     bool mine(Chore c) => charName == null || c.charName == charName;
-    final all = g.chores.where((c) => c.isBoss && !g.isMonthly(c)).toList();
+    final all = g.activeChores.where((c) => c.isBoss && !g.isMonthly(c)).toList();
     final boss = all.where(mine).toList();
-    final monthly = g.chores.where((c) => g.isMonthly(c) && mine(c)).toList();
+    final monthly = g.activeChores.where((c) => g.isMonthly(c) && mine(c)).toList();
     final allEarned = all.where((c) => g.isChoreDone(c, now)).fold<int>(0, (a, c) => a + g.bossIncome(c));
     final expected = boss.fold<int>(0, (a, c) => a + g.bossIncome(c));
     final earned = boss.where((c) => g.isChoreDone(c, now)).fold<int>(0, (a, c) => a + g.bossIncome(c));
@@ -69,12 +69,12 @@ class CrystalHeroCard extends StatelessWidget {
     final count = charName != null
         ? boss.length
         : g.weeklyCrystals({
-            for (final c in StoreScope.of(context).characters)
+            for (final c in StoreScope.of(context).activeCharacters)
               if (c.world.contains('챌린저스')) c.name,
           });
     final limit = charName != null ? weeklyBossLimit : weeklyCrystalLimit;
     // 1순위 메소 목표까지 남은 주
-    final weekly = g.chores
+    final weekly = g.activeChores
         .where((c) => c.isBoss)
         .fold<int>(0, (a, c) => a + (g.isMonthly(c) ? g.bossIncome(c) * 12 ~/ 52 : g.bossIncome(c)));
     final goal = g.crystalGoals.where((x) => !x.achieved).firstOrNull;
@@ -232,7 +232,7 @@ class _ActionRow extends StatelessWidget {
 /// 캐릭터별 이번 주 보스 체크 (주간 보스만)
 List<Widget> _weeklyPanels(BuildContext context, Game g, String? charName) {
   final boss =
-      g.chores.where((c) => c.isBoss && !g.isMonthly(c) && (charName == null || c.charName == charName)).toList();
+      g.activeChores.where((c) => c.isBoss && !g.isMonthly(c) && (charName == null || c.charName == charName)).toList();
   if (boss.isEmpty) {
     return [
       AppSection(
@@ -293,7 +293,7 @@ class _MonthlyPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final monthly = g.chores.where((c) => g.isMonthly(c) && (charName == null || c.charName == charName)).toList();
+    final monthly = g.activeChores.where((c) => g.isMonthly(c) && (charName == null || c.charName == charName)).toList();
     if (monthly.isEmpty) return const SizedBox.shrink();
     final months = {
       for (final e in incomeByChar(StoreScope.of(context), g, now, monthly: true).entries)
@@ -341,7 +341,7 @@ class _GoalPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final goals = g.crystalGoals;
     final queue = g.crystalQueueLeft();
-    final boss = g.chores.where((c) => c.isBoss);
+    final boss = g.activeChores.where((c) => c.isBoss);
     // 한 주 속도 = 주간 보스 + 월간 보스를 주 단위로 나눈 값
     final weekly = boss.fold<int>(0, (a, c) => a + (g.isMonthly(c) ? g.bossIncome(c) * 12 ~/ 52 : g.bossIncome(c)));
 

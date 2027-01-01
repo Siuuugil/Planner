@@ -20,8 +20,8 @@ class QuestBoard extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final g = store.findMapleGame() ?? store.crystalGame();
-    final cells = g == null ? const <ChoreCell>[] : choreCells(g, store.characters);
-    final boss = g == null ? const <Chore>[] : [for (final c in g.chores) if (c.isBoss && !g.isMonthly(c)) c];
+    final cells = g == null ? const <ChoreCell>[] : choreCells(g, store.activeCharacters);
+    final boss = g == null ? const <Chore>[] : [for (final c in g.activeChores) if (c.isBoss && !g.isMonthly(c)) c];
     final small = mapleText(12, _w6, Ui.questSub);
     if (g == null || (cells.isEmpty && boss.isEmpty)) {
       return _Panel(onTap: onTap, children: [
@@ -44,7 +44,7 @@ class QuestBoard extends StatelessWidget {
     final ending = starsEndingOn(g, now).length;
     return _Panel(onTap: onTap, children: [
       _head('${resetLabel(daily, now)}까지', counts, small),
-      for (final col in charCols(store.characters))
+      for (final col in charCols(store.activeCharacters))
         _char(g, col, [for (final c in cells) if (col.char == null || c.charName == col.name) c],
             [for (final c in boss) if (col.char == null || c.charName == col.name) c]),
       if (total > 0 || ending > 0)

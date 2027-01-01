@@ -150,6 +150,7 @@ class MapleService extends ChangeNotifier {
       if (cur == null) return;
       fresh
         ..order = cur.order
+        ..off = cur.off
         ..history.addAll(cur.history)
         ..gear.addAll(cur.gear);
       // 심볼 (실패해도 갱신은 계속, 이전 값 유지)
@@ -164,6 +165,7 @@ class MapleService extends ChangeNotifier {
       final latest = store.characterById(c.id);
       if (latest == null) return;
       fresh.order = cur.order;
+      fresh.off = latest.off;
       fresh.scores.addAll(latest.scores); // 갱신을 기다리는 사이 적은 환산도 남게 마지막에 이어받는다
       fresh.putSnapshot(MapleSnapshot(
         date: kstDate(DateTime.now()),
@@ -274,7 +276,7 @@ class MapleService extends ChangeNotifier {
 
   /// 표에 적는 '받은 시각': 캐릭터 가운데 가장 오래된 것 (받은 적이 없으면 null)
   DateTime? get choresReceivedAt {
-    final t = [for (final c in store.characters) ?receivedAt[c.id]]..sort();
+    final t = [for (final c in store.activeCharacters) ?receivedAt[c.id]]..sort();
     return t.firstOrNull;
   }
 
@@ -291,15 +293,15 @@ class MapleService extends ChangeNotifier {
 
   /// 숙제 표를 열 때: 모든 캐릭터의 게임 스케줄러를 받고, 등급을 고른 적이 없으면 지난 14일 기록으로 먼저 골라 둔다
   Future<void> prepareChores({bool force = false}) async {
-    if (!hasKey || choresLoading || store.characters.isEmpty) return;
+    if (!hasKey || choresLoading || store.activeCharacters.isEmpty) return;
     choresLoading = true;
     notifyListeners();
     try {
-      for (final c in List.of(store.characters)) {
+      for (final c in List.of(store.activeCharacters)) {
         await loadScheduler(c, force: force);
       }
       final g = store.findMapleGame();
-      final fresh = {for (final c in store.characters) if (_schedulerAt.containsKey(c.id)) c.id: ?schedulerCache[c.id]};
+      final fresh = {for (final c in store.activeCharacters) if (_schedulerAt.containsKey(c.id)) c.id: ?schedulerCache[c.id]};
       if (fresh.isNotEmpty && (g == null || !tiersPicked(g))) await _firstPick();
     } finally {
       choresLoading = false;
@@ -312,7 +314,7 @@ class MapleService extends ChangeNotifier {
     await loadChoreHistory();
     final g = store.mapleGame();
     if (tiersPicked(g)) return; // 기다리는 사이 다른 기기에서 고른 것이 왔으면 그대로
-    final chars = store.characters, now = _clock();
+    final chars = store.activeCharacters, now = _clock();
     final known = choreHistory.values.expand((d) => d.entries).where((e) => e.value.isNotEmpty).map((e) => e.key).toSet().length;
     if (known < 3) {
       // 기록이 너무 적으면 지금 앱에 있는 것만 '꼭'으로 두고, 나머지는 '새로 들어온 것'에서 묻는다
@@ -344,7 +346,7 @@ class MapleService extends ChangeNotifier {
   /// 지난 14일의 게임 스케줄러를 하루씩 받는다 (캐릭터마다 하루에 1회, 한 번 받은 날은 다시 안 받음).
   /// 넥슨 개발 단계 한도(1초 5회)를 넘지 않게 천천히 부른다
   Future<void> loadChoreHistory() async {
-    final chars = [for (final c in store.characters) if (schedulerCache.containsKey(c.id)) c];
+    final chars = [for (final c in store.activeCharacters) if (schedulerCache.containsKey(c.id)) c];
     final today = _clock().toUtc().add(const Duration(hours: 9));
     final dates = [
       for (var k = historyDays; k >= 1; k--) DateFormat('yyyy-MM-dd').format(DateTime(today.year, today.month, today.day - k)),
@@ -382,13 +384,13 @@ class MapleService extends ChangeNotifier {
   List<NewChore> newChores(DateTime now) {
     final g = store.findMapleGame();
     if (g == null) return const [];
-    return newChoresOf(g, store.characters, schedulerCache,
+    return newChoresOf(g, store.activeCharacters, schedulerCache,
         symbols: autoSymbolChore, suggest: (r) => suggestRow(g, r, now));
   }
 
   /// 등급을 고른 뒤: 그 등급에 맞게 숙제를 채운다 (빼지는 않는다). commit은 부르는 쪽에서
   void fillChores(Game g) {
-    for (final c in store.characters) {
+    for (final c in store.activeCharacters) {
       addKnownChores(g, c, schedulerCache[c.id], newId, symbols: autoSymbolChore);
     }
   }
@@ -627,7 +629,7 @@ class MapleService extends ChangeNotifier {
   /// 같은 직업 표본을 오늘 몫만큼 (앱을 켤 때). 다음 벽에 맞춰 목표 구간을 정한다
   Future<void> collectPeers({String? firstId}) async {
     if (!hasKey) return;
-    await extra.collectPeers(List.of(store.characters), firstId: firstId, cutOf: (c) => wallOf(c)?.cut?.low);
+    await extra.collectPeers(List.of(store.activeCharacters), firstId: firstId, cutOf: (c) => wallOf(c)?.cut?.low);
   }
 
   /// 캐릭터의 다음 벽

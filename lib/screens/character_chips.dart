@@ -9,6 +9,7 @@ import '../models/maple_character.dart';
 import '../ui/kit.dart';
 import '../ui/maple_kit.dart';
 import '../widgets/undo.dart';
+import 'character_off.dart';
 import 'character_screen.dart';
 import 'maple_stats_screen.dart';
 
@@ -45,8 +46,9 @@ class CharacterChips extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Ui.line)),
       items: [
         item('info', Icons.person_outline, '캐릭터 정보'),
-        item('stats', Icons.bar_chart_rounded, '통계 보기'),
+        item('stats', Icons.bar_chart_rounded, '통계 보기', enabled: !c.isOff),
         item('refresh', Icons.refresh, '지금 갱신', enabled: maple != null && maple.hasKey && !maple.busy.contains(c.id)),
+        item('off', c.isOff ? Icons.play_arrow_rounded : Icons.pause_rounded, c.isOff ? '다시 켜기' : '잠시 비활성화'),
         const PopupMenuDivider(),
         item('delete', Icons.delete_outline, '캐릭터 삭제', color: Ui.red),
       ],
@@ -59,6 +61,8 @@ class CharacterChips extends StatelessWidget {
         Navigator.push(context, MaterialPageRoute(builder: (_) => MapleStatsScreen(who: c.name)));
       case 'refresh':
         runNexon(context, () => maple!.refresh(c));
+      case 'off':
+        setCharacterOff(context, c, !c.isOff);
       case 'delete':
         confirmDeleteCharacter(context, c);
     }
@@ -84,13 +88,13 @@ class CharacterChips extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(7.5, 7.5, 15.5, 7.5),
                 child: Row(mainAxisSize: MainAxisSize.min, spacing: 10, children: [
-                  CharMark(cols[c.id]!, size: 42, radius: 13, font: 18),
+                  Opacity(opacity: c.isOff ? 0.4 : 1, child: CharMark(cols[c.id]!, size: 42, radius: 13, font: 18)),
                   Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(c.name, style: mapleText(14.5, FontWeight.w700, Ui.text)),
-                      Text('Lv.${c.level} · ${c.world}', style: mapleText(12, FontWeight.w600, Ui.subtext)),
+                      Text(c.name, style: mapleText(14.5, FontWeight.w700, c.isOff ? Ui.subtext : Ui.text)),
+                      Text(c.isOff ? '비활성화' : 'Lv.${c.level} · ${c.world}', style: mapleText(12, FontWeight.w600, Ui.subtext)),
                     ],
                   ),
                   if (maple?.busy.contains(c.id) ?? false)

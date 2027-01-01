@@ -10,7 +10,8 @@ Map<String, Chore> _byId(Game g) => {for (final c in g.chores) c.id: c};
 
 bool _monthly(Game g, DoneMark m, Chore? c) => m.week!.startsWith('M') || (c != null && g.isMonthly(c));
 
-/// 주(또는 월 'M2026-12') → 캐릭터 → 메소. 합계는 [Game.weekIncome]·[Game.crystalMonthly]와 같다
+/// 주(또는 월 'M2026-12') → 캐릭터 → 메소. 합계는 [Game.weekIncome]·[Game.crystalMonthly]에서
+/// 비활성화한 캐릭터 것을 뺀 값
 Map<String, Map<String, int>> incomeByChar(AppStore store, Game g, DateTime now, {bool monthly = false}) {
   final byId = _byId(g);
   final current = monthly ? g.monthKey(now) : g.weekKey(now);
@@ -35,8 +36,17 @@ Map<String, Map<String, int>> incomeByChar(AppStore store, Game g, DateTime now,
     final rest = e.value - (out[e.key]?.values.fold<int>(0, (a, b) => a + b) ?? 0);
     if (rest > 0) add(e.key, unknownEarner, rest);
   }
+  for (final m in out.values) {
+    m.removeWhere((who, _) => g.offNames.contains(who));
+  }
   return out;
 }
+
+/// [incomeByChar]를 주(월)마다 더한 것
+Map<String, int> incomeTotals(AppStore store, Game g, DateTime now, {bool monthly = false}) => {
+      for (final e in incomeByChar(store, g, now, monthly: monthly).entries)
+        if (e.value.isNotEmpty) e.key: e.value.values.fold(0, (a, b) => a + b),
+    };
 
 /// 메이플 통계 숫자. [who]가 null이면 캐릭터 전체
 class MapleIncome {
@@ -113,7 +123,7 @@ List<(String, int, int)> incomeByBoss(AppStore store, Game g, DateTime now, {Str
   for (final m in store.marks.values) {
     final c = byId[m.choreId];
     if (m.gameId != g.id || m.income == null || c == null || !c.isBoss || m.at.isBefore(from)) continue;
-    if (who != null && c.charName != who) continue;
+    if (who != null ? c.charName != who : g.offNames.contains(c.charName)) continue;
     final old = sum[c.title] ?? (0, 0);
     sum[c.title] = (old.$1 + m.income!, old.$2 + 1);
   }

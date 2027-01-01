@@ -37,7 +37,7 @@ DateTime nextWeekly(Game g, DateTime now) {
 class BossWeekData {
   BossWeekData(this.g, List<MapleCharacter> chars, this.now) {
     final cols = charCols(chars);
-    final weekly = [for (final c in g.chores) if (c.isBoss && !g.isMonthly(c)) c];
+    final weekly = [for (final c in g.activeChores) if (c.isBoss && !g.isMonthly(c)) c];
     for (final k in cols) {
       if (k.char != null) rows.add((k, _sorted([for (final c in weekly) if (c.charName == k.name) c])));
     }
@@ -78,8 +78,8 @@ class BossWeek extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context), now = DateTime.now();
     final g = store.crystalGame() ?? store.findMapleGame() ?? store.mapleGame();
-    final d = BossWeekData(g, store.characters, now);
-    final monthly = [for (final c in g.chores) if (g.isMonthly(c)) c];
+    final d = BossWeekData(g, store.activeCharacters, now);
+    final monthly = [for (final c in g.activeChores) if (g.isMonthly(c)) c];
     final monthEnd = g.monthStart(now);
     final any = d.all.isNotEmpty;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -90,7 +90,7 @@ class BossWeek extends StatelessWidget {
           Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const EmptyText('매주 잡는 보스를 고르면 여기서 체크하고 결정석을 셀 수 있어요.'),
             const SizedBox(height: 8),
-            WideButton('보스 고르기', onTap: () => showBossChoreEditor(context, g, charName: store.characters.firstOrNull?.name)),
+            WideButton('보스 고르기', onTap: () => showBossChoreEditor(context, g, charName: store.activeCharacters.firstOrNull?.name)),
           ]),
         ])
       else
@@ -119,7 +119,7 @@ class BossWeek extends StatelessWidget {
       const SizedBox(height: 14),
       if (any || monthly.isNotEmpty)
         LinkRow('잡을 보스와 파티 인원 고르기',
-            onTap: () => showBossChoreEditor(context, g, charName: store.characters.firstOrNull?.name)),
+            onTap: () => showBossChoreEditor(context, g, charName: store.activeCharacters.firstOrNull?.name)),
       if (MapleScope.of(context)?.hasKey ?? false)
         LinkRow('게임에 등록한 보스 가져오기',
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _BossImportScreen()))),
@@ -137,7 +137,7 @@ class _BossImportScreen extends StatelessWidget {
   Widget build(BuildContext context) => AppScaffold(
         title: '게임에 등록한 보스',
         body: ListView(padding: const EdgeInsets.only(top: 8, bottom: 32), children: [
-          for (final c in StoreScope.of(context).characters) ...[
+          for (final c in StoreScope.of(context).activeCharacters) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
               child: Text(c.name, style: mapleText(17, _w8, Ui.text)),

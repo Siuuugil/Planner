@@ -12,6 +12,7 @@ import '../ui/kit.dart';
 import '../widgets/game_widgets.dart';
 import '../widgets/maple_widgets.dart';
 import '../widgets/undo.dart';
+import 'character_off.dart';
 
 /// 캐릭터 상세: 정보 카드, 성장 그래프, 연결된 목표, 주요 스탯, 장비.
 class CharacterScreen extends StatelessWidget {
@@ -57,6 +58,7 @@ class CharacterScreen extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 24),
         children: [
           _InfoPanel(c, busy: busy),
+          Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: CharacterOffCard(c)),
           _GrowthPanel(c, maple: maple, run: run),
           _GoalsPanel(c),
           _EquipPanel(c, maple: maple, run: run),

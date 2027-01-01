@@ -11,6 +11,7 @@ import '../widgets/game_widgets.dart';
 import '../widgets/maple_widgets.dart';
 import 'ai_screen.dart';
 import 'character_chips.dart';
+import 'character_off.dart';
 import 'character_screen.dart';
 import 'chore_table.dart';
 import 'crystal_screen.dart';
@@ -83,7 +84,7 @@ class _MapleScreenState extends State<MapleScreen> {
     final store = StoreScope.of(context);
     final maple = MapleScope.of(context);
     final chars = store.characters;
-    final char = store.characterById(_charId) ?? chars.firstOrNull;
+    final char = store.characterById(_charId) ?? store.activeCharacters.firstOrNull ?? chars.firstOrNull;
     // 캐릭터도 숙제도 없으면 시작 안내
     final first = chars.isEmpty && !_manual && (store.findMapleGame()?.chores.isEmpty ?? true);
 
@@ -120,12 +121,14 @@ class _MapleScreenState extends State<MapleScreen> {
   /// 스펙 칸의 조각들
   ({List<Widget> chips, Widget? stale, Widget wall, Widget up, Widget peer, Widget gear, Widget grow}) _spec(
       BuildContext context, MapleService? maple, MapleCharacter c, {double bleed = 16}) {
+    _charId ??= c.id; // 보던 캐릭터를 비활성화해도 화면이 다른 캐릭터로 넘어가지 않게
     final v = SpecView(c, StoreScope.of(context), maple);
     final stale = maple != null && !maple.choresLoading && maple.choresStale(DateTime.now());
     return (
       chips: [
         const SizedBox(height: 16),
         CharacterChips(chars: v.store.characters, selected: c.id, onChanged: _setChar, bleed: bleed),
+        if (c.isOff) ...[const SizedBox(height: 12), CharacterOffCard(c)],
       ],
       stale: stale
           ? Padding(
@@ -145,6 +148,8 @@ class _MapleScreenState extends State<MapleScreen> {
         const SizedBox(height: 14),
         LinkRow('환산, 레벨, 심볼, 직접 적는 목표',
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _SpecMoreScreen(c.id)))),
+        // 꺼 둔 캐릭터는 칩 바로 아래에 나온다
+        if (!c.isOff) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: CharacterOffCard(c)),
         if (maple != null)
           LinkRow('캐릭터 추가하기',
               onTap: () => maple.hasKey ? showCharacterSearch(context, maple) : _openSettings(context)),

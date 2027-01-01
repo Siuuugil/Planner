@@ -117,7 +117,7 @@ List<Reminder> planReminders(
 
   // 챌린저스 시즌: 종료 리프가 열려 있는 동안 날마다
   final season = seasonAt(now) ?? seasonAt(end);
-  if (season != null && store.characters.any((c) => c.world.contains('챌린저스'))) {
+  if (season != null && store.activeCharacters.any((c) => c.world.contains('챌린저스'))) {
     final (from, to, _) = season.moves.last;
     for (var d = from; !d.isAfter(to); d = DateTime(d.year, d.month, d.day + 1)) {
       add(Reminder('season:${dayKey(d)}', atHour(d), '챌린저스 리프가 ${to.month}월 ${to.day}일에 끝나요',
@@ -134,12 +134,12 @@ List<Reminder> planReminders(
     final before = Duration(hours: s.choreHoursBefore);
     for (final g in store.games) {
       // 메이플 숙제는 표의 한 칸을 하나로 세고 '꼭' 하는 것만 알린다
-      final cells = choreCells(g, store.characters);
+      final cells = choreCells(g, store.activeCharacters);
       final daily = cells.where((c) => c.period == ChorePeriod.daily).toList();
       // 월간 보스는 주간 초기화와 상관없어서 뺀다
       final weekly = [
         ...cells.where((c) => c.period == ChorePeriod.weekly),
-        for (final c in g.chores)
+        for (final c in g.activeChores)
           if (c.isBoss && !g.isMonthly(c)) (name: c.title, charName: c.charName, period: c.period, chores: [c]),
       ];
 
@@ -191,7 +191,7 @@ List<Reminder> planReminders(
 
 /// 주간 정산 알림 내용 (안 잡은 주간 보스가 없으면 null). 초기화 전날 저녁 8시.
 ({DateTime when, String title, String body})? weeklySettlement(Game g, DateTime now) {
-  final boss = g.chores.where((c) => c.isBoss && !g.isMonthly(c)).toList();
+  final boss = g.activeChores.where((c) => c.isBoss && !g.isMonthly(c)).toList();
   final undone = boss.where((c) => !g.isChoreDone(c, now)).toList();
   if (undone.isEmpty) return null;
   final start = g.periodStart(ChorePeriod.weekly, now);
@@ -204,7 +204,7 @@ List<Reminder> planReminders(
   if (missed > 0) {
     b.write('\n놓치면 ${koreanNumber(missed)} 메소');
     // 한 주 속도 (주간 + 월간을 주 단위로)
-    final weekly = g.chores
+    final weekly = g.activeChores
         .where((c) => c.isBoss)
         .fold<int>(0, (a, c) => a + (g.isMonthly(c) ? g.bossIncome(c) * 12 ~/ 52 : g.bossIncome(c)));
     final goal = g.crystalGoals.where((x) => !x.achieved).firstOrNull;

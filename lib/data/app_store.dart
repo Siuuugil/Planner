@@ -251,7 +251,13 @@ class AppStore extends ChangeNotifier {
     _sortCharacters();
     _fixOldEosIncome();
     final now = _clock();
+    // 이름이 같은 캐릭터가 하나라도 켜져 있으면 그 이름의 숙제는 남긴다
+    final on = {for (final c in activeCharacters) c.name};
+    final offNames = {for (final c in characters) if (c.isOff && !on.contains(c.name)) c.name};
     for (final g in games) {
+      g.offNames
+        ..clear()
+        ..addAll(offNames);
       final latest = <String, DateTime>{};
       g.crystalLive.clear();
       g.crystalMonthly.clear();
@@ -724,9 +730,14 @@ class AppStore extends ChangeNotifier {
     return null;
   }
 
+  /// 비활성화한 캐릭터의 보스 파티 일정인지
+  bool isOffParty(Schedule s) =>
+      s.id.startsWith('party-') &&
+      games.any((g) => g.offNames.isNotEmpty && g.chores.any((c) => s.id == 'party-${c.id}' && g.offNames.contains(c.charName)));
+
   /// [day]의 일정 (반복 일정은 그날 회차로 펼침)
   List<Schedule> schedulesOn(DateTime day) =>
-      [for (final s in schedules) if (s.occursOn(day)) s.occurrence(day)]
+      [for (final s in schedules) if (s.occursOn(day) && !isOffParty(s)) s.occurrence(day)]
         ..sort((a, b) => a.start.compareTo(b.start));
 
   /// 앞으로 [days]일 동안의 일정 (반복 펼침, 시간순)
@@ -836,6 +847,15 @@ class AppStore extends ChangeNotifier {
 
   void deleteTask(Task t) {
     tasks.removeWhere((e) => e.id == t.id);
+    commit();
+  }
+
+  /// 비활성화하지 않은 캐릭터
+  List<MapleCharacter> get activeCharacters => [for (final c in characters) if (!c.isOff) c];
+
+  /// 캐릭터를 잠시 끄거나 다시 켠다. 숙제·보스·기록은 지우지 않고 통계·숙제·알림에서만 뺀다
+  void setCharacterOff(String id, bool v) {
+    characterById(id)?.off = v;
     commit();
   }
 

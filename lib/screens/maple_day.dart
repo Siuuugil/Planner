@@ -35,7 +35,7 @@ class SeasonSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final now = DateTime.now(), s = seasonAt(now);
     if (s == null) return const SizedBox.shrink();
-    final playing = StoreScope.of(context).characters.any((c) => c.world.contains('챌린저스'));
+    final playing = StoreScope.of(context).activeCharacters.any((c) => c.world.contains('챌린저스'));
     final open = now.isBefore(s.end);
     final last = s.moves.last, day = DateFormat('M월 d일');
     final at = s.at(now);
@@ -155,7 +155,8 @@ class PartySection extends StatelessWidget {
     final store = StoreScope.of(context);
     final list = [
       for (final s in store.schedules)
-        if (partyChore(store, s) case final p?) (s, p.$1, p.$2),
+        if (!store.isOffParty(s))
+          if (partyChore(store, s) case final p?) (s, p.$1, p.$2),
     ]..sort((a, b) {
         int key(Schedule s) => s.start.weekday * 1440 + s.start.hour * 60 + s.start.minute;
         return key(a.$1).compareTo(key(b.$1));
@@ -184,7 +185,7 @@ class PartySection extends StatelessWidget {
     final store = StoreScope.read(context);
     final g = store.crystalGame() ?? store.findMapleGame();
     final list = [
-      for (final c in g?.chores ?? const <Chore>[])
+      for (final c in g?.activeChores ?? const <Chore>[])
         if (c.isBoss && partyOf(store, c) == null) c,
     ];
     Chore? pick;

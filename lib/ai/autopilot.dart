@@ -218,8 +218,8 @@ String briefingText(AiNote plan, AppStore store, DateTime now, {bool full = fals
 String? gameBriefLine(AppStore store, DateTime now) {
   var daily = 0, bosses = 0, meso = 0;
   for (final g in store.games) {
-    daily += choreCells(g, store.characters).where((c) => c.period == ChorePeriod.daily && !c.done(g, now)).length;
-    for (final c in g.chores) {
+    daily += choreCells(g, store.activeCharacters).where((c) => c.period == ChorePeriod.daily && !c.done(g, now)).length;
+    for (final c in g.activeChores) {
       if (!c.isBoss || g.isMonthly(c) || g.isChoreDone(c, now)) continue;
       bosses++;
       meso += g.bossIncome(c);

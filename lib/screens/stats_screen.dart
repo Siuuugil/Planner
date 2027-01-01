@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../data/app_store.dart';
 import '../data/focus.dart';
+import '../data/maple_stats.dart';
 import '../data/store_scope.dart';
 import '../models/repeat.dart';
 import '../ui/kit.dart';
@@ -185,11 +186,11 @@ StatsSummary statsSummary(AppStore store, DateTime now) {
   var crystal = 0;
   final weeks = <String, int>{};
   for (final g in store.games) {
-    for (final e in g.weekIncome.entries) {
+    for (final e in incomeTotals(store, g, now).entries) {
       weeks[e.key] = (weeks[e.key] ?? 0) + e.value;
       if (e.key.startsWith(month)) crystal += e.value;
     }
-    crystal += g.crystalMonthly['M$month'] ?? 0;
+    crystal += incomeTotals(store, g, now, monthly: true)['M$month'] ?? 0;
   }
   final weekKeys = (weeks.keys.toList()..sort()).reversed.take(12).toList().reversed.toList();
 

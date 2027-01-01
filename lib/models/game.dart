@@ -477,7 +477,7 @@ class Game {
 
   /// 매주 파는 결정석 수. 챌린저스 월드는 한도를 따로 세서, 일반 월드와 챌린저스 가운데 많은 쪽을 준다
   int weeklyCrystals(Set<String> challengers) {
-    final weekly = chores.where((c) => c.isBoss && !isMonthly(c));
+    final weekly = activeChores.where((c) => c.isBoss && !isMonthly(c));
     final other = weekly.where((c) => challengers.contains(c.charName)).length;
     final main = weekly.length - other;
     return main > other ? main : other;
@@ -572,6 +572,12 @@ class Game {
     s.sort();
     return s.isEmpty ? '' : s.first;
   }
+
+  /// 비활성화한 캐릭터 이름. 저장하지 않는다 ([AppStore]가 캐릭터를 보고 채운다)
+  final Set<String> offNames = {};
+
+  /// 비활성화한 캐릭터 것을 뺀 숙제·보스. 세거나 보여 줄 때는 이것을, 저장·기록 계산에는 [chores]를 쓴다
+  Iterable<Chore> get activeChores => offNames.isEmpty ? chores : chores.where((c) => !offNames.contains(c.charName));
 
   /// 완료 기록(DoneMark)에서 계산한 주간 수익 (월간 보스 제외). 저장하지 않는다.
   final Map<String, int> crystalLive = {};

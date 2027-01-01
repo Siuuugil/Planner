@@ -30,13 +30,13 @@ class _MapleStatsScreenState extends State<MapleStatsScreen> {
     final now = DateTime.now();
     final g = store.crystalGame() ?? store.findMapleGame();
     final names = {
-      for (final c in store.characters) c.name,
+      for (final c in store.activeCharacters) c.name,
       if (g != null && store.characters.isEmpty)
         for (final c in g.chores)
           if (c.isBoss) ?c.charName,
     }.toList();
     final who = names.contains(_who) ? _who : null;
-    final chars = [for (final c in store.characters) if (who == null || c.name == who) c];
+    final chars = [for (final c in store.activeCharacters) if (who == null || c.name == who) c];
     return AppScaffold(
       title: '메이플 통계',
       body: ListView(
@@ -135,7 +135,7 @@ class _WeekProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final by = <String, List<Chore>>{};
-    for (final c in g.chores) {
+    for (final c in g.activeChores) {
       if (c.isBoss && !g.isMonthly(c) && c.charName != null) by.putIfAbsent(c.charName!, () => []).add(c);
     }
     if (by.isEmpty) return const SizedBox.shrink();

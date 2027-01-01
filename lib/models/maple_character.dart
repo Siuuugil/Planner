@@ -149,6 +149,7 @@ class MapleCharacter {
     this.guild,
     this.updatedAt,
     this.order,
+    this.off,
     List<MapleSnapshot>? history,
     List<MapleSymbol>? symbols,
     List<GearItem>? gear,
@@ -172,6 +173,10 @@ class MapleCharacter {
 
   /// 메이플 탭 칩 순서 (0부터). 한 번도 안 옮겼으면 null → 맨 뒤, 추가한 순서
   int? order;
+
+  /// 잠시 비활성화 (통계·숙제·알림에서 빠진다). 한 번도 안 바꿨으면 null
+  bool? off;
+  bool get isOff => off ?? false;
 
   /// 날짜순 성장 기록 (하루 1개)
   final List<MapleSnapshot> history;
@@ -201,8 +206,9 @@ class MapleCharacter {
     return (n - s!.hexa!).abs() < (n - s.score!).abs();
   }
 
-  /// 장비 그림을 모르는 옛 버전이 저장한 행이면 [mine]의 그림을 이어받는다 (같은 칸, 같은 아이템)
+  /// 장비 그림이나 비활성화를 모르는 옛 버전이 저장한 행이면 [mine]의 것을 이어받는다 (그림은 같은 칸, 같은 아이템)
   void inheritGear(MapleCharacter mine) {
+    off ??= mine.off;
     final old = {for (final g in mine.gear) (g.slot, g.name): g};
     for (final (i, g) in gear.indexed) {
       final o = old[(g.slot, g.name)];
@@ -232,6 +238,7 @@ class MapleCharacter {
         'guild': guild,
         'updatedAt': updatedAt?.toIso8601String(),
         'order': ?order,
+        'off': ?off,
         'history': history.map((h) => h.toJson()).toList(),
         if (symbols.isNotEmpty) 'symbols': symbols.map((s) => s.toJson()).toList(),
         if (gear.isNotEmpty) 'gear': gear.map((g) => g.toJson()).toList(),
@@ -251,6 +258,7 @@ class MapleCharacter {
         guild: j['guild'] as String?,
         updatedAt: j['updatedAt'] == null ? null : DateTime.parse(j['updatedAt'] as String),
         order: (j['order'] as num?)?.toInt(),
+        off: j['off'] as bool?,
         history: (j['history'] as List? ?? [])
             .map((e) => MapleSnapshot.fromJson(e as Map<String, dynamic>))
             .toList(),

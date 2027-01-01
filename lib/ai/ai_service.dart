@@ -836,7 +836,7 @@ class AiService extends ChangeNotifier {
       case 'check_chore':
         final now = DateTime.now();
         for (final g in store.games) {
-          for (final c in g.chores) {
+          for (final c in g.activeChores) {
             if (c.title == '${a['chore']}' && !g.isChoreDone(c, now)) {
               store.toggleChore(g, c);
               return '체크했어요';
@@ -845,7 +845,7 @@ class AiService extends ChangeNotifier {
         }
         // 메이플 숙제는 표의 한 칸 이름으로도 (예: 그란디스 심볼(단풍이))
         for (final g in store.games) {
-          for (final c in choreCells(g, store.characters)) {
+          for (final c in choreCells(g, store.activeCharacters)) {
             if (c.done(g, now) || !{c.name, '${c.name}(${c.charName})'}.contains('${a['chore']}')) continue;
             store.markDone(g, c.chores);
             return '체크했어요';

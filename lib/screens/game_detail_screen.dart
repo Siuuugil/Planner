@@ -19,8 +19,8 @@ class GameDetailScreen extends StatelessWidget {
     if (game == null) return const AppScaffold(title: '', body: SizedBox());
 
     final now = DateTime.now();
-    final daily = game.chores.where((c) => c.period == ChorePeriod.daily).toList();
-    final weekly = game.chores.where((c) => c.period == ChorePeriod.weekly).toList();
+    final daily = game.activeChores.where((c) => c.period == ChorePeriod.daily).toList();
+    final weekly = game.activeChores.where((c) => c.period == ChorePeriod.weekly).toList();
     int doneOf(List<Chore> l) => l.where((c) => game.isChoreDone(c, now)).length;
     final upcoming = store.schedulesBetween(now, 60).where((s) => s.gameId == game.id).take(20).toList();
 

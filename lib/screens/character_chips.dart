@@ -1,6 +1,5 @@
 import 'dart:math' show max;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../data/store_scope.dart';
@@ -116,8 +115,7 @@ class CharacterChips extends StatelessWidget {
         minHeight: tall,
         maxHeight: tall,
         alignment: Alignment.topCenter,
-        child: ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+        child: SideScroll(
           child: ReorderableListView(
             scrollDirection: Axis.horizontal,
             padding: EdgeInsets.symmetric(horizontal: bleed),

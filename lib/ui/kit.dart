@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 /// 디자인 토큰 (A안 2026-12, docs/design/A안-적용-가이드.md): 옅은 회백 바탕 + 흰 카드, 잉크(text) 버튼, 붉은 주황 포인트.
@@ -212,6 +213,19 @@ ThemeData appTheme() {
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: Ui.accent),
   );
+}
+
+/// 옆으로 넘기는 줄을 이것으로 감싼다: PC에서도 마우스로 끌 수 있게 (Flutter는 기본으로 손가락만 받는다)
+class SideScroll extends StatelessWidget {
+  const SideScroll({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+        child: child,
+      );
 }
 
 /// 흰 카드 섹션. 제목은 작은 회색 글씨.

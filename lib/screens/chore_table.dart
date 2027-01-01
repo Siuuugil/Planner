@@ -508,8 +508,9 @@ class _Table extends StatelessWidget {
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: names),
                 Expanded(
                   child: scroll
-                      ? SingleChildScrollView(
-                          key: const PageStorageKey('chore-cols'), scrollDirection: Axis.horizontal, child: cellCol)
+                      ? SideScroll(
+                          child: SingleChildScrollView(
+                              key: const PageStorageKey('chore-cols'), scrollDirection: Axis.horizontal, child: cellCol))
                       : cellCol,
                 ),
               ]),

@@ -45,7 +45,7 @@ class _MapleStatsScreenState extends State<MapleStatsScreen> {
           if (names.length > 1)
             SizedBox(
               height: 56,
-              child: ListView(
+              child: SideScroll(child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.fromLTRB(16, 4, 8, 8),
                 children: [
@@ -62,7 +62,7 @@ class _MapleStatsScreenState extends State<MapleStatsScreen> {
                       ),
                     ),
                 ],
-              ),
+              )),
             ),
           if (g != null) ...[
             _IncomeHero(MapleIncome(store, g, now, who: who)),

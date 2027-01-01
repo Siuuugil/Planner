@@ -1,4 +1,6 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/app_store.dart';
 import '../data/store_scope.dart';
@@ -22,6 +24,21 @@ class BossPickerScreen extends StatefulWidget {
 
 class _BossPickerScreenState extends State<BossPickerScreen> {
   late String? _char = widget.charName;
+  final _names = ScrollController();
+
+  @override
+  void dispose() {
+    _names.dispose();
+    super.dispose();
+  }
+
+  /// 마우스 휠로도 캐릭터 줄을 옆으로 넘긴다 (Shift+휠은 Flutter가 한다)
+  void _wheel(PointerSignalEvent e) {
+    if (e is! PointerScrollEvent || e.scrollDelta.dy == 0 || HardwareKeyboard.instance.isShiftPressed) return;
+    final p = _names.position;
+    _names.jumpTo((p.pixels + e.scrollDelta.dy).clamp(p.minScrollExtent, p.maxScrollExtent));
+  }
+
   static const diffColors = {
     '이지': Color(0xFF6B7280),
     '노멀': Color(0xFF0E7490),
@@ -81,7 +98,8 @@ class _BossPickerScreenState extends State<BossPickerScreen> {
           // 캐릭터 고르기
           SizedBox(
             height: 52,
-            child: ListView(
+            child: SideScroll(child: Listener(onPointerSignal: _wheel, child: ListView(
+              controller: _names,
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               children: [
@@ -100,7 +118,7 @@ class _BossPickerScreenState extends State<BossPickerScreen> {
                 else if (store.characters.isEmpty)
                   _Pill(label: '+ 캐릭터', selected: false, onTap: () => _addChar(context)),
               ],
-            ),
+            ))),
           ),
           // 요약 + 프리셋
           Container(

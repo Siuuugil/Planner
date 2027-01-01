@@ -277,6 +277,38 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('보스 선택: 캐릭터가 많으면 마우스로 끌거나 휠로 옆의 캐릭터에 간다', (tester) async {
+    final store = await _open();
+    _fill(store);
+    final g = store.mapleGame();
+    for (var i = 0; i < 8; i++) {
+      store.upsertCharacter(MapleCharacter(id: 'n$i', name: '이름이긴캐릭터$i', ocid: 'o$i', image: ''));
+    }
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    await tester.pumpWidget(StoreScope(
+        store: store,
+        child: MaterialApp(theme: appTheme(), home: BossPickerScreen(gameId: g.id, charName: '첫째캐'))));
+    await tester.pumpAndSettle();
+    final row = find.byWidgetPredicate((w) => w is ListView && w.scrollDirection == Axis.horizontal);
+    final pos = tester.widget<ListView>(row).controller!.position;
+    expect(pos.maxScrollExtent, greaterThan(300));
+    await tester.drag(row, const Offset(-200, 0), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    final dragged = pos.pixels;
+    expect(dragged, greaterThan(100));
+    final mouse = TestPointer(7, PointerDeviceKind.mouse)..hover(tester.getCenter(row));
+    await tester.sendEventToBinding(mouse.scroll(const Offset(0, 120)));
+    await tester.pump();
+    expect(pos.pixels, greaterThan(dragged));
+    await tester.sendEventToBinding(mouse.scroll(const Offset(0, 9000)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('이름이긴캐릭터7'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('이름이긴캐릭터7 ·'), findsOneWidget);
+  });
+
   testWidgets('메이플 통계: 좁은 폰·넓은 화면에서 넘치지 않는다', (tester) async {
     final store = await _open();
     _fill(store);
